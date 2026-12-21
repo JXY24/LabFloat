@@ -6,14 +6,10 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 
 源码仓库：<https://github.com/JXY24/LabFloat>　·　许可证：[MIT](LICENSE)　·　PhET 互动模拟由 [PhET Interactive Simulations, University of Colorado Boulder](https://phet.colorado.edu) 提供（CC BY-NC 4.0）
 
-<p align="center">
-  <img src="docs/screenshots/ui-01-panel-light.png" width="49%" alt="LabFloat 面板（浅色磨砂）">
-  <img src="docs/screenshots/ui-12-phet-biology-drawer.png" width="49%" alt="按学科分类的 PhET 内置实验库">
-</p>
-<p align="center">
-  <img src="docs/screenshots/wps-02-panel-over-slideshow.png" width="49%" alt="悬浮在真实 WPS 放映上层">
-  <img src="docs/screenshots/wps-07-phet-over-wps-slideshow.png" width="49%" alt="PhET 膜转运悬浮在 WPS 放映上层">
-</p>
+| 界面 | 学科与 PhET 内置实验库 |
+| --- | --- |
+| ![LabFloat 面板（浅色磨砂）](docs/screenshots/ui-01-panel-light.png) | ![按学科分类的 PhET 内置实验库](docs/screenshots/ui-12-phet-biology-drawer.png) |
+| ![悬浮在真实 WPS 放映上层](docs/screenshots/wps-02-panel-over-slideshow.png) | ![PhET 膜转运悬浮在 WPS 放映上层](docs/screenshots/wps-07-phet-over-wps-slideshow.png) |
 
 ---
 
