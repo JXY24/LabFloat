@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>示例实验 · 酵母菌细胞呼吸</title>
+<style>
+  :root {
+    --ink: #1C1C1E;
+    --ink-2: #4A4A4E;
+    --ink-3: #6C6C70;
+    --ink-4: #8E8E93;
+    --blue: #007AFF;
+    --blue-deep: #0062CC;
+    --teal: #17A99A;
+    --teal-deep: #0B7F70;
+    --amber: #C9770A;
+    --line: rgba(60, 60, 67, 0.10);
+    --card: #FFFFFF;
+    --page: #F2F2F7;
+    --radius: 24px;
+    --bubble-dur: 1.6s;
+    --cloud: 0.64;
+    --font: -apple-system, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(60, 60, 67, 0.22); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  body {
+    min-height: 100vh;
+    font-family: var(--font);
+    color: var(--ink);
+    background:
+      radial-gradient(860px 400px at 88% -12%, rgba(0, 122, 255, 0.11), transparent 62%),
+      radial-gradient(700px 360px at 2% 114%, rgba(23, 169, 154, 0.10), transparent 60%),
+      var(--page);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  button, input { font: inherit; }
+  .app {
+    width: 100%;
+    max-width: 1180px;
+    height: 100vh;
+    margin: 0 auto;
+    padding: 14px 22px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px 0 7px;
+    margin-bottom: 5px;
+    border-radius: 999px;
+    background: rgba(0, 122, 255, 0.10);
+    color: var(--blue-deep);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .eyebrow i {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+  }
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .subtitle {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  .mode-area { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+  .segmented {
+    position: relative;
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(118, 118, 128, 0.13);
+  }
+  .segmented button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 17px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.2s ease, background 0.24s var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1)), box-shadow 0.24s ease;
+  }
+  .segmented button svg { width: 14px; height: 14px; }
+  .segmented button.active {
+    background: #FFFFFF;
+    color: var(--ink);
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  }
+  .segmented button.active[data-mode="aerobic"] { color: var(--blue-deep); }
+  .segmented button.active[data-mode="anaerobic"] { color: var(--teal-deep); }
+  .mode-caption { font-size: 10.5px; color: var(--ink-3); }
+
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 226px minmax(0, 1fr) 244px;
+    gap: 12px;
+  }
+  .card {
+    position: relative;
+    border-radius: var(--radius);
+    background: var(--card);
+    border: 0.5px solid rgba(60, 60, 67, 0.08);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.055), 0 1px 3px rgba(0, 0, 0, 0.035);
+  }
+  .card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.005em;
+  }
+  .card-title small { font-size: 10.5px; font-weight: 400; color: var(--ink-4); }
+
+  .conditions { padding: 15px 15px 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; }
+  .field-head label { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+  .value-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 122, 255, 0.10);
+    color: var(--blue-deep);
+    font-size: 10.5px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue) 0%, var(--blue) var(--fill, 30%), rgba(120, 120, 128, 0.20) var(--fill, 30%), rgba(120, 120, 128, 0.20) 100%);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    margin-top: -7px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    border: 0.5px solid rgba(60, 60, 67, 0.12);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.20), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+    transition: transform 0.14s ease;
+  }
+  input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.1); }
+  .range-scale { display: flex; justify-content: space-between; margin-top: -4px; font-size: 10px; color: var(--ink-4); }
+  .mode-note {
+    margin-top: 1px;
+    padding: 11px 12px;
+    border-radius: 16px;
+    background: rgba(0, 122, 255, 0.065);
+    transition: background 0.22s ease;
+  }
+  .mode-note strong { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 3px; }
+  .mode-note strong i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+  .mode-note p { margin: 0; font-size: 11px; line-height: 1.62; color: var(--ink-2); }
+  body.anaerobic .mode-note { background: rgba(23, 169, 154, 0.085); }
+  body.anaerobic .mode-note strong i { background: var(--teal); }
+  body.anaerobic .value-pill { background: rgba(23, 169, 154, 0.12); color: var(--teal-deep); }
+  body.anaerobic input[type="range"]::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, var(--teal) 0%, var(--teal) var(--fill, 30%), rgba(120, 120, 128, 0.20) var(--fill, 30%), rgba(120, 120, 128, 0.20) 100%);
+  }
+  .reset-btn {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: auto;
+    padding: 6px 11px 6px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(118, 118, 128, 0.10);
+    color: var(--blue-deep);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.14s ease, transform 0.12s ease;
+  }
+  .reset-btn svg { width: 12px; height: 12px; }
+  .reset-btn:hover { background: rgba(118, 118, 128, 0.16); }
+  .reset-btn:active { transform: scale(0.97); }
+
+  .apparatus-card { display: flex; flex-direction: column; padding: 14px 14px 9px; overflow: hidden; min-height: 0; }
+  .apparatus-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+  .apparatus-head .card-title { margin: 0; }
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 25px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(118, 118, 128, 0.10);
+    color: var(--ink-2);
+    font-size: 10.5px;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  .status-chip i {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--blue);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  body.anaerobic .status-chip i { background: var(--teal); }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 18px;
+    background:
+      radial-gradient(420px 250px at 50% 20%, rgba(255, 255, 255, 0.98), rgba(246, 247, 251, 0.72) 72%, rgba(238, 241, 247, 0.5));
+    overflow: hidden;
+  }
+  .stage::before {
+    content: "";
+    position: absolute;
+    left: 8%; right: 8%; bottom: 19%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(20, 32, 51, 0.10), transparent);
+  }
+  #apparatusSvg { width: 100%; height: 100%; max-height: 100%; display: block; }
+  .setup { transition: opacity 0.22s ease; }
+  .setup.hidden { opacity: 0; visibility: hidden; }
+  .bubble {
+    animation: rise var(--bubble-dur, 1.6s) linear infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes rise {
+    0% { transform: translate(0, 0); opacity: 0; }
+    14% { opacity: 0.9; }
+    78% { opacity: 0.75; }
+    100% { transform: translate(var(--drift, 3px), -86px); opacity: 0; }
+  }
+  .lime-cloud { opacity: var(--cloud, 0.4); transition: opacity 0.35s ease; }
+  .air-flow { stroke-dasharray: 5 7; animation: flow 1.1s linear infinite; }
+  body.anaerobic .air-flow { animation-duration: 2.2s; }
+  @keyframes flow { to { stroke-dashoffset: -24; } }
+  .gas-flow { stroke-dasharray: 4 8; animation: flow 1.3s linear infinite; }
+  .bubble-cap { animation: cap 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes cap { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.18); opacity: 1; } }
+  .apparatus-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding-top: 6px;
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+  .legend { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { width: 8px; height: 8px; border-radius: 3px; background: #F1C57D; }
+  .legend.lime i { background: #D6ECF7; box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.14); }
+
+  .side-right { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .readout { padding: 14px 15px 13px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .readout::-webkit-scrollbar { width: 0; height: 0; }
+  .readout-main { padding-bottom: 8px; border-bottom: 0.5px solid var(--line); }
+  .readout-label { font-size: 10.5px; font-weight: 550; color: var(--ink-3); margin-bottom: 2px; }
+  .readout-value { display: flex; align-items: baseline; gap: 6px; }
+  .readout-value strong { font-size: 35px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); font-variant-numeric: tabular-nums; transition: color 0.2s ease; }
+  .readout-value span { font-size: 10.5px; color: var(--ink-3); font-weight: 500; }
+  .readout-sub { margin-top: 2px; font-size: 10.5px; line-height: 1.45; color: var(--ink-3); }
+  .meter-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--ink-3); font-weight: 550; margin-bottom: 5px; }
+  .meter-head b { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter { height: 6px; border-radius: 999px; background: rgba(120, 120, 128, 0.16); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 40%; border-radius: inherit; background: linear-gradient(90deg, #64D2FF, var(--blue)); transition: width 0.4s var(--ease-ios, ease), background 0.2s ease; }
+  body.anaerobic .meter i { background: linear-gradient(90deg, #6EE7D8, var(--teal)); }
+  .kv { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .kv .k { flex-shrink: 0; font-size: 10.5px; color: var(--ink-3); line-height: 1.5; }
+  .kv .v { font-size: 11px; font-weight: 600; color: var(--ink); text-align: right; line-height: 1.42; }
+  .kv .v small { display: block; margin-top: 1px; font-size: 9.5px; font-weight: 400; color: var(--ink-3); }
+  .energy-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(0, 122, 255, 0.10);
+    color: var(--blue-deep);
+    font-size: 10.5px;
+    font-weight: 650;
+  }
+  body.anaerobic .energy-tag { background: rgba(23, 169, 154, 0.13); color: var(--teal-deep); }
+  .rate-insight {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: auto;
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: rgba(118, 118, 128, 0.085);
+    color: var(--ink-2);
+    font-size: 10px;
+    line-height: 1.5;
+  }
+  .rate-insight i {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.12);
+  }
+  body.anaerobic .rate-insight i { background: var(--teal); box-shadow: 0 0 0 3px rgba(23, 169, 154, 0.14); }
+  .equation { padding: 12px 15px 13px; flex-shrink: 0; }
+  .equation .card-title { margin-bottom: 6px; }
+  .formula {
+    font-size: 10.5px;
+    line-height: 1.78;
+    font-weight: 550;
+    color: var(--ink);
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .formula sub { font-size: 78%; }
+  .formula .arrow { color: var(--blue); font-weight: 650; }
+  .formula .arrow-tag { display: block; margin: -2px 0 -4px; font-size: 9.5px; font-weight: 500; color: var(--ink-3); padding-left: 2px; }
+  .equation-note { margin: 5px 0 0; font-size: 9.5px; line-height: 1.5; color: var(--ink-3); }
+
+  @media (max-width: 880px) {
+    body { overflow-y: auto; }
+    .app { height: auto; min-height: 100vh; padding: 16px; }
+    .main { grid-template-columns: 1fr; }
+    .apparatus-card { min-height: 330px; }
+    .side-right { min-height: 0; }
+    .reset-btn { margin-top: 4px; }
+  }
+  @media (max-width: 560px) {
+    .topbar { flex-direction: column; align-items: flex-start; }
+    .mode-area { align-items: flex-start; }
+    h1 { font-size: 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bubble, .air-flow, .gas-flow, .bubble-cap, .status-chip i { animation: none; }
+  }
+</style>
+</head>
+<body class="aerobic">
+<div class="app">
+  <header class="topbar">
+    <div class="title-block">
+      <span class="eyebrow"><i></i>虚拟实验室 · 示例</span>
+      <h1>探究酵母菌细胞呼吸的方式</h1>
+      <p class="subtitle">调节培养条件，观察气泡速率与澄清石灰水浑浊程度的变化</p>
+    </div>
+    <div class="mode-area">
+      <div class="segmented" role="tablist" aria-label="细胞呼吸方式">
+        <button type="button" class="active" data-mode="aerobic" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3.2 3.8 5.5 6.5 5.5 9.7a5.5 5.5 0 0 1-11 0C6.5 10 8.8 7.3 12 3.5Z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2 2.4"/></svg>
+          有氧呼吸
+        </button>
+        <button type="button" data-mode="anaerobic" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M8.2 8.2h7.6M8.2 15.8h7.6"/></svg>
+          无氧呼吸
+        </button>
+      </div>
+      <span class="mode-caption" id="modeCaption">有氧条件 · 持续通入空气</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="card conditions" aria-label="实验条件">
+      <h2 class="card-title">实验条件 <small>可拖动调节</small></h2>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="glucose">葡萄糖溶液浓度</label>
+          <span class="value-pill" id="glucoseVal">10%</span>
+        </div>
+        <input id="glucose" type="range" min="3" max="30" step="1" value="10" aria-label="葡萄糖溶液浓度">
+        <div class="range-scale"><span>3%</span><span>30%</span></div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="temp">培养温度</label>
+          <span class="value-pill" id="tempVal">30 ℃</span>
+        </div>
+        <input id="temp" type="range" min="20" max="40" step="1" value="30" aria-label="培养温度">
+        <div class="range-scale"><span>20 ℃</span><span>40 ℃</span></div>
+      </div>
+
+      <div class="mode-note" id="modeNote">
+        <strong><i></i><span id="noteTitle">有氧条件</span></strong>
+        <p id="noteText">持续通入空气，酵母菌将葡萄糖彻底氧化分解，产生大量 CO₂ 和能量。</p>
+      </div>
+
+      <button class="reset-btn" type="button" id="resetBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v5h5"/></svg>
+        恢复默认条件
+      </button>
+    </section>
+
+    <section class="card apparatus-card" aria-label="实验装置">
+      <div class="apparatus-head">
+        <h2 class="card-title">实验装置</h2>
+        <span class="status-chip"><i></i><span id="statusText">持续通气 · 气泡平稳</span></span>
+      </div>
+      <div class="stage">
+        <svg id="apparatusSvg" viewBox="0 0 420 300" role="img" aria-label="酵母菌培养瓶与澄清石灰水检验装置">
+          <defs>
+            <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.92"/>
+              <stop offset="0.55" stop-color="#EAF3FB" stop-opacity="0.55"/>
+              <stop offset="1" stop-color="#D4E4F4" stop-opacity="0.65"/>
+            </linearGradient>
+            <linearGradient id="liquidGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#FCE7BC"/>
+              <stop offset="1" stop-color="#EFC172"/>
+            </linearGradient>
+            <linearGradient id="limeGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#E3F4FC"/>
+              <stop offset="1" stop-color="#C4E4F3"/>
+            </linearGradient>
+            <linearGradient id="cloudGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+              <stop offset="1" stop-color="#E7EEF5" stop-opacity="0.9"/>
+            </linearGradient>
+            <linearGradient id="tubeGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#F7FAFD"/>
+              <stop offset="0.5" stop-color="#FFFFFF"/>
+              <stop offset="1" stop-color="#DCE8F3"/>
+            </linearGradient>
+            <clipPath id="flaskClip">
+              <path d="M168 78 C168 108 124 140 124 192 C124 236 158 260 197 260 C236 260 270 236 270 192 C270 140 226 108 226 78 Z"/>
+            </clipPath>
+            <clipPath id="tubeClip">
+              <path d="M312 128 h40 v102 a20 20 0 0 1 -40 0 Z"/>
+            </clipPath>
+            <filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%">
+              <feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#1B3558" flood-opacity="0.13"/>
+            </filter>
+          </defs>
+
+          <!-- ground shadows -->
+          <ellipse cx="197" cy="270" rx="92" ry="10" fill="#1B3558" opacity="0.07"/>
+          <ellipse cx="332" cy="252" rx="44" ry="7" fill="#1B3558" opacity="0.06"/>
+
+          <!-- delivery tube to limewater (both modes) -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M214 66 H268 C292 66 300 84 314 96 C328 108 332 116 332 132" stroke="#A9B9CB" stroke-width="6"/>
+            <path d="M214 66 H268 C292 66 300 84 314 96 C328 108 332 116 332 132" stroke="#F8FBFE" stroke-width="3.2"/>
+            <path d="M214 66 H268 C292 66 300 84 314 96 C328 108 332 116 332 132" class="gas-flow" stroke="#7FB2E8" stroke-width="1.6" opacity="0.75"/>
+          </g>
+
+          <!-- aerobic air inlet tube -->
+          <g id="airInlet" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M30 84 H94 C122 84 132 96 144 118 C154 136 154 176 154 222 C154 234 158 240 164 242" stroke="#A9B9CB" stroke-width="6"/>
+            <path d="M30 84 H94 C122 84 132 96 144 118 C154 136 154 176 154 222 C154 234 158 240 164 242" stroke="#F8FBFE" stroke-width="3.2"/>
+            <path d="M30 84 H94 C122 84 132 96 144 118 C154 136 154 176 154 222 C154 234 158 240 164 242" class="air-flow" stroke="#5F9CF0" stroke-width="1.7" opacity="0.85"/>
+            <text x="22" y="70" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="11" font-weight="600" fill="#4478C8">空气</text>
+            <path d="M25 74 l7 5 -7 5" stroke="#5F9CF0" stroke-width="1.8"/>
+          </g>
+
+          <!-- flask glass body -->
+          <g filter="url(#softShadow)">
+            <path d="M168 78 C168 108 124 140 124 192 C124 236 158 260 197 260 C236 260 270 236 270 192 C270 140 226 108 226 78 Z" fill="url(#glassGrad)" stroke="#B7CCE2" stroke-width="2"/>
+          </g>
+
+          <!-- liquid -->
+          <g clip-path="url(#flaskClip)">
+            <rect x="118" y="164" width="160" height="102" fill="url(#liquidGrad)"/>
+            <ellipse cx="197" cy="164" rx="84" ry="7" fill="#FDEBC8" opacity="0.95"/>
+            <ellipse cx="197" cy="165" rx="84" ry="5" fill="#EBC17A" opacity="0.28"/>
+            <!-- bubbles -->
+            <g fill="#FFFFFF" fill-opacity="0.82" stroke="#D9A958" stroke-opacity="0.28" stroke-width="0.7">
+              <circle class="bubble" style="--delay:0s;--drift:4px" cx="166" cy="252" r="4.2"/>
+              <circle class="bubble" style="--delay:.28s;--drift:-3px" cx="184" cy="256" r="3.1"/>
+              <circle class="bubble" style="--delay:.55s;--drift:5px" cx="204" cy="250" r="5"/>
+              <circle class="bubble" style="--delay:.82s;--drift:-4px" cx="222" cy="255" r="3.4"/>
+              <circle class="bubble" style="--delay:1.08s;--drift:3px" cx="238" cy="248" r="3.8"/>
+              <circle class="bubble" style="--delay:1.36s;--drift:-2px" cx="176" cy="246" r="2.7"/>
+              <circle class="bubble" style="--delay:1.62s;--drift:4px" cx="214" cy="252" r="3.6"/>
+              <circle class="bubble" style="--delay:1.92s;--drift:-3px" cx="246" cy="252" r="2.9"/>
+            </g>
+            <!-- air inlet bubbles near tube tip -->
+            <g id="inletBubbles" fill="#FFFFFF" fill-opacity="0.86" stroke="#D9A958" stroke-opacity="0.24" stroke-width="0.7">
+              <circle class="bubble" style="--delay:.1s;--drift:-6px" cx="164" cy="246" r="3"/>
+              <circle class="bubble" style="--delay:.7s;--drift:-8px" cx="164" cy="244" r="2.4"/>
+              <circle class="bubble" style="--delay:1.3s;--drift:-5px" cx="165" cy="248" r="2.2"/>
+            </g>
+            <path d="M140 178 C138 204 148 228 166 244" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.22"/>
+          </g>
+
+          <!-- flask neck, stopper -->
+          <path d="M168 76 V54 H226 V76" fill="url(#tubeGrad)" stroke="#B7CCE2" stroke-width="2"/>
+          <rect x="163" y="40" width="68" height="21" rx="8" fill="#D9C3A2" stroke="#C4AB86" stroke-width="1.4"/>
+          <path d="M172 46 V55 M180 44 V55 M188 46 V55 M196 44 V55 M204 46 V55 M212 44 V55 M220 46 V55" stroke="#B99B73" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+          <!-- aerobic: air tube passes through stopper; anaerobic replaces inlet with a seal cap -->
+          <circle id="airInletSeal" cx="174" cy="45" r="5" fill="#F8FBFE" stroke="#A9B9CB" stroke-width="2.2"/>
+          <g id="anaerobicSeal" style="display:none">
+            <rect x="171" y="34" width="18" height="12" rx="5" fill="#CBD5E1" stroke="#A9B9CB" stroke-width="1.4"/>
+            <path d="M175 34 v-6 a5 5 0 0 1 10 0 v6" fill="none" stroke="#9FB1C6" stroke-width="2" stroke-linecap="round"/>
+          </g>
+          <!-- outlet tube passes through stopper -->
+          <circle cx="214" cy="51" r="4.6" fill="#F8FBFE" stroke="#A9B9CB" stroke-width="2.2"/>
+
+          <!-- flask labels -->
+          <text x="197" y="286" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="11" font-weight="550" fill="#52657C">酵母菌培养液</text>
+          <!-- small droplets / condensation -->
+          <circle cx="146" cy="150" r="2.2" fill="#FFFFFF" opacity="0.8"/>
+          <circle cx="158" cy="132" r="1.5" fill="#FFFFFF" opacity="0.65"/>
+
+          <!-- test tube -->
+          <g filter="url(#softShadow)">
+            <path d="M312 128 h40 v102 a20 20 0 0 1 -40 0 Z" fill="url(#glassGrad)" stroke="#B7CCE2" stroke-width="2"/>
+          </g>
+          <g clip-path="url(#tubeClip)">
+            <rect x="308" y="186" width="50" height="70" fill="url(#limeGrad)"/>
+            <rect class="lime-cloud" x="308" y="184" width="50" height="74" fill="url(#cloudGrad)"/>
+            <ellipse cx="332" cy="186" rx="22" ry="4" fill="#F2FAFE" opacity="0.9"/>
+            <circle class="bubble-cap" cx="326" cy="212" r="2.2" fill="#FFFFFF" opacity="0.8"/>
+            <circle class="bubble-cap" cx="337" cy="226" r="1.6" fill="#FFFFFF" opacity="0.7"/>
+          </g>
+          <path d="M312 128 h40" fill="none" stroke="#B7CCE2" stroke-width="2"/>
+          <path d="M318 144 V214" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
+          <!-- rack -->
+          <path d="M300 252 h64" stroke="#C9D6E5" stroke-width="4" stroke-linecap="round"/>
+          <text x="332" y="286" text-anchor="middle" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="11" font-weight="550" fill="#52657C">澄清石灰水</text>
+          <!-- tube glow -->
+          <circle id="gasCap" cx="332" cy="122" r="3" fill="#A9C7E8" opacity="0.75"/>
+        </svg>
+      </div>
+      <div class="apparatus-foot">
+        <span class="legend"><i></i>酵母菌培养液</span>
+        <span class="legend lime"><i></i>澄清石灰水（浑浊程度随 CO₂ 增多而升高）</span>
+      </div>
+    </section>
+
+    <div class="side-right">
+      <section class="card readout" aria-label="实时读数">
+        <div class="readout-main">
+          <div class="readout-label">CO₂ 产生速率（相对值）</div>
+          <div class="readout-value"><strong id="rateVal">1.4×</strong><span>相对速率</span></div>
+          <div class="readout-sub" id="rateSub">温度适宜、底物充足，有氧呼吸较旺盛</div>
+        </div>
+        <div>
+          <div class="meter-head"><span>石灰水浑浊程度</span><b id="cloudVal">64%</b></div>
+          <div class="meter"><i id="cloudBar" style="width:64%"></i></div>
+        </div>
+        <div class="kv">
+          <span class="k">能量释放</span>
+          <span class="v"><span class="energy-tag" id="energyTag">大量能量</span></span>
+        </div>
+        <div class="kv">
+          <span class="k">反应场所</span>
+          <span class="v" id="siteVal">细胞质基质 + 线粒体<small>主要在线粒体</small></span>
+        </div>
+        <div class="kv">
+          <span class="k">产物</span>
+          <span class="v" id="productVal">CO₂ + H₂O</span>
+        </div>
+        <div class="rate-insight"><i></i><span id="insightText">有氧呼吸彻底氧化分解葡萄糖，能量释放多</span></div>
+      </section>
+
+      <section class="card equation" aria-label="反应式">
+        <h2 class="card-title">反应式 <small>酶催化</small></h2>
+        <div class="formula" id="formulaAerobic">
+          C<sub>6</sub>H<sub>12</sub>O<sub>6</sub> + 6O<sub>2</sub> + 6H<sub>2</sub>O<br>
+          <span class="arrow">──酶──▶</span> 6CO<sub>2</sub> + 12H<sub>2</sub>O + 大量能量
+        </div>
+        <div class="formula" id="formulaAnaerobic" style="display:none">
+          C<sub>6</sub>H<sub>12</sub>O<sub>6</sub><br>
+          <span class="arrow">──酶──▶</span> 2C<sub>2</sub>H<sub>5</sub>OH + 2CO<sub>2</sub> + 少量能量
+        </div>
+        <p class="equation-note" id="equationNote">有氧呼吸把葡萄糖彻底氧化分解，大部分能量以热能散失，其余储存在 ATP 中。</p>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var DEFAULTS = { glucose: 10, temp: 30, mode: 'aerobic' };
+  var current = Object.assign({}, DEFAULTS);
+  var el = {
+    body: document.body,
+    glucose: document.getElementById('glucose'),
+    glucoseVal: document.getElementById('glucoseVal'),
+    temp: document.getElementById('temp'),
+    tempVal: document.getElementById('tempVal'),
+    modeButtons: Array.prototype.slice.call(document.querySelectorAll('.segmented button')),
+    modeCaption: document.getElementById('modeCaption'),
+    noteTitle: document.getElementById('noteTitle'),
+    noteText: document.getElementById('noteText'),
+    statusText: document.getElementById('statusText'),
+    rateVal: document.getElementById('rateVal'),
+    rateSub: document.getElementById('rateSub'),
+    cloudVal: document.getElementById('cloudVal'),
+    cloudBar: document.getElementById('cloudBar'),
+    energyTag: document.getElementById('energyTag'),
+    siteVal: document.getElementById('siteVal'),
+    productVal: document.getElementById('productVal'),
+    insightText: document.getElementById('insightText'),
+    formulaAerobic: document.getElementById('formulaAerobic'),
+    formulaAnaerobic: document.getElementById('formulaAnaerobic'),
+    equationNote: document.getElementById('equationNote'),
+    airInlet: document.getElementById('airInlet'),
+    airInletSeal: document.getElementById('airInletSeal'),
+    anaerobicSeal: document.getElementById('anaerobicSeal'),
+    inletBubbles: document.getElementById('inletBubbles'),
+    resetBtn: document.getElementById('resetBtn'),
+  };
+
+  var COPY = {
+    aerobic: {
+      caption: '有氧条件 · 持续通入空气',
+      noteTitle: '有氧条件',
+      noteText: '持续通入空气，酵母菌将葡萄糖彻底氧化分解，产生大量 CO₂ 和能量。',
+      energy: '大量能量',
+      site: '细胞质基质 + 线粒体',
+      siteSub: '主要在线粒体',
+      product: 'CO₂ + H₂O',
+      equationNote: '有氧呼吸把葡萄糖彻底氧化分解，大部分能量以热能散失，其余储存在 ATP 中。',
+    },
+    anaerobic: {
+      caption: '无氧条件 · 密封静置',
+      noteTitle: '无氧条件',
+      noteText: '密封静置，酵母菌在无氧条件下将葡萄糖分解为酒精和 CO₂，只释放少量能量。',
+      energy: '少量能量',
+      site: '细胞质基质',
+      siteSub: '全过程在细胞质基质中进行',
+      product: 'C₂H₅OH（酒精）+ CO₂',
+      equationNote: '无氧呼吸不彻底分解葡萄糖，大部分能量仍储存在酒精中。',
+    },
+  };
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  function computeReadout() {
+    var g = current.glucose;
+    var t = current.temp;
+    var tempFactor = Math.max(0.18, 1 - Math.abs(t - 32) / 17);
+    var glucoseFactor = clamp(g / 30, 0, 1);
+    var aerobic = (0.55 + glucoseFactor * 0.85 + tempFactor * 0.62);
+    var anaerobic = (0.42 + glucoseFactor * 0.62 + tempFactor * 0.50) * 0.72;
+    var rate = current.mode === 'aerobic' ? aerobic : anaerobic;
+    rate = Math.round(rate * 10) / 10;
+    var cloud = Math.round(clamp((rate / 2.1) * 96, 8, 97));
+    return { rate: rate, cloud: cloud, tempFactor: tempFactor, glucoseFactor: glucoseFactor };
+  }
+
+  function setSliderFill(input) {
+    var min = Number(input.min);
+    var max = Number(input.max);
+    var pct = ((Number(input.value) - min) / (max - min)) * 100;
+    input.style.setProperty('--fill', pct.toFixed(1) + '%');
+  }
+
+  function render() {
+    var copy = COPY[current.mode];
+    var data = computeReadout();
+    var aerobic = current.mode === 'aerobic';
+
+    el.body.classList.toggle('anaerobic', !aerobic);
+    el.body.classList.toggle('aerobic', aerobic);
+    el.modeButtons.forEach(function (btn) {
+      var active = btn.dataset.mode === current.mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    el.glucose.value = String(current.glucose);
+    el.temp.value = String(current.temp);
+    el.glucoseVal.textContent = current.glucose + '%';
+    el.tempVal.textContent = current.temp + ' ℃';
+    setSliderFill(el.glucose);
+    setSliderFill(el.temp);
+
+    el.modeCaption.textContent = copy.caption;
+    el.noteTitle.textContent = copy.noteTitle;
+    el.noteText.textContent = copy.noteText;
+    el.rateVal.textContent = data.rate.toFixed(1) + '×';
+    el.cloudVal.textContent = data.cloud + '%';
+    el.cloudBar.style.width = data.cloud + '%';
+    el.energyTag.textContent = copy.energy;
+    el.siteVal.textContent = '';
+    el.siteVal.appendChild(document.createTextNode(copy.site));
+    var small = document.createElement('small');
+    small.textContent = copy.siteSub;
+    el.siteVal.appendChild(small);
+    el.productVal.textContent = copy.product;
+    if (aerobic) {
+      el.insightText.textContent = current.temp > 36
+        ? '温度偏高，酶活性下降，能量释放效率降低'
+        : (current.temp < 25 ? '温度偏低，酶活性较低，能量释放减少' : '有氧呼吸彻底氧化分解葡萄糖，能量释放多');
+    } else {
+      el.insightText.textContent = current.temp > 36
+        ? '温度偏高，酒精发酵减慢，大部分能量仍储存在酒精中'
+        : '无氧呼吸分解不彻底，大部分能量仍储存在酒精中';
+    }
+    el.formulaAerobic.style.display = aerobic ? '' : 'none';
+    el.formulaAnaerobic.style.display = aerobic ? 'none' : '';
+    el.equationNote.textContent = copy.equationNote;
+
+    el.airInlet.style.display = aerobic ? '' : 'none';
+    el.airInletSeal.style.display = aerobic ? '' : 'none';
+    el.anaerobicSeal.style.display = aerobic ? 'none' : '';
+    el.inletBubbles.style.display = aerobic ? '' : 'none';
+
+    document.documentElement.style.setProperty('--cloud', String(clamp(0.12 + (data.cloud / 100) * 0.86, 0.12, 0.97)));
+    var bubbleDur = clamp(2.1 / Math.max(data.rate, 0.25), 0.6, 3.4);
+    document.documentElement.style.setProperty('--bubble-dur', bubbleDur.toFixed(2) + 's');
+
+    if (aerobic) {
+      el.statusText.textContent = data.rate >= 1.55 ? '持续通气 · 气泡较快' : (data.rate >= 1.05 ? '持续通气 · 气泡平稳' : '持续通气 · 气泡较慢');
+      el.rateSub.textContent = current.temp > 36 ? '温度偏高，酶活性下降，CO₂ 产生速率减慢' : (current.temp < 25 ? '温度偏低，酶活性较低，反应较慢' : '温度适宜、底物充足，有氧呼吸较旺盛');
+    } else {
+      el.statusText.textContent = data.rate >= 0.82 ? '密封静置 · 气泡明显' : (data.rate >= 0.56 ? '密封静置 · 气泡平稳' : '密封静置 · 气泡较慢');
+      el.rateSub.textContent = current.temp > 36 ? '温度偏高，酶活性下降，酒精发酵减慢' : (current.temp < 25 ? '温度偏低，酶活性较低，发酵较慢' : '无氧条件下进行酒精发酵，速率低于有氧条件');
+    }
+
+    window.__demoState = {
+      mode: current.mode,
+      glucose: current.glucose,
+      temp: current.temp,
+      rate: data.rate,
+      cloud: data.cloud,
+      bubbleDuration: Math.round(bubbleDur * 100) / 100,
+      status: el.statusText.textContent,
+    };
+  }
+
+  el.modeButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      current.mode = btn.dataset.mode;
+      render();
+    });
+  });
+  el.glucose.addEventListener('input', function () {
+    current.glucose = Number(el.glucose.value);
+    render();
+  });
+  el.temp.addEventListener('input', function () {
+    current.temp = Number(el.temp.value);
+    render();
+  });
+  el.resetBtn.addEventListener('click', function () {
+    current = Object.assign({}, DEFAULTS);
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

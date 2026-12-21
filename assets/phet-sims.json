@@ -1,0 +1,1768 @@
+{
+  "source": "PhET Interactive Simulations, University of Colorado Boulder",
+  "sourceUrl": "https://phet.colorado.edu/zh_CN/simulations/filter?type=html",
+  "license": "CC BY-NC 4.0 (https://phet.colorado.edu/en/licensing)",
+  "locale": "zh_CN",
+  "generatedAt": "2026-12-20",
+  "subjects": [
+    {
+      "key": "physics",
+      "label": "物理"
+    },
+    {
+      "key": "chemistry",
+      "label": "化学"
+    },
+    {
+      "key": "biology",
+      "label": "生物"
+    },
+    {
+      "key": "math-and-statistics",
+      "label": "数学"
+    },
+    {
+      "key": "earth-and-space",
+      "label": "地球科学"
+    }
+  ],
+  "subjectCounts": {
+    "physics": 56,
+    "chemistry": 30,
+    "biology": 8,
+    "math-and-statistics": 43,
+    "earth-and-space": 19
+  },
+  "simulations": [
+    {
+      "slug": "wave-interference",
+      "title": "波的干涉",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/wave-interference/latest/wave-interference_zh_CN.html",
+      "order": 0,
+      "keywords": [
+        "波的干涉",
+        "衍射",
+        "干涉",
+        "波长",
+        "频率"
+      ]
+    },
+    {
+      "slug": "waves-intro",
+      "title": "波动入门",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/waves-intro/latest/waves-intro_zh_CN.html",
+      "order": 1,
+      "keywords": [
+        "机械波",
+        "波长",
+        "频率",
+        "振幅",
+        "波速"
+      ]
+    },
+    {
+      "slug": "ohms-law",
+      "title": "部分电路欧姆定律",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/ohms-law/latest/ohms-law_zh_CN.html",
+      "order": 2,
+      "keywords": [
+        "欧姆定律",
+        "电路",
+        "电阻",
+        "电流",
+        "电压"
+      ]
+    },
+    {
+      "slug": "magnet-and-compass",
+      "title": "磁铁和指南针",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/magnet-and-compass/latest/magnet-and-compass_zh_CN.html",
+      "order": 3,
+      "keywords": [
+        "磁场",
+        "磁感线",
+        "指南针",
+        "磁极"
+      ]
+    },
+    {
+      "slug": "magnets-and-electromagnets",
+      "title": "磁铁与电磁铁",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/magnets-and-electromagnets/latest/magnets-and-electromagnets_zh_CN.html",
+      "order": 4,
+      "keywords": [
+        "磁场",
+        "电磁铁",
+        "电流的磁效应"
+      ]
+    },
+    {
+      "slug": "charges-and-fields",
+      "title": "电荷与电场",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/charges-and-fields/latest/charges-and-fields_zh_CN.html",
+      "order": 5,
+      "keywords": [
+        "电场",
+        "电场线",
+        "电荷",
+        "电势"
+      ]
+    },
+    {
+      "slug": "circuit-construction-kit-dc",
+      "title": "电路组建实验:直流",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_zh_CN.html",
+      "order": 6,
+      "keywords": [
+        "串联",
+        "并联",
+        "电路",
+        "电流",
+        "电压",
+        "电阻"
+      ]
+    },
+    {
+      "slug": "circuit-construction-kit-dc-virtual-lab",
+      "title": "电路组建实验:直流虚拟实验室",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/circuit-construction-kit-dc-virtual-lab/latest/circuit-construction-kit-dc-virtual-lab_zh_CN.html",
+      "order": 7,
+      "keywords": [
+        "串联",
+        "并联",
+        "电路",
+        "电流",
+        "电压",
+        "电阻"
+      ]
+    },
+    {
+      "slug": "capacitor-lab-basics",
+      "title": "电容器实验:基础",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/capacitor-lab-basics/latest/capacitor-lab-basics_zh_CN.html",
+      "order": 8,
+      "keywords": []
+    },
+    {
+      "slug": "resistance-in-a-wire",
+      "title": "电线的电阻",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/resistance-in-a-wire/latest/resistance-in-a-wire_zh_CN.html",
+      "order": 9,
+      "keywords": [
+        "电阻定律",
+        "电阻率",
+        "电阻",
+        "导线"
+      ]
+    },
+    {
+      "slug": "generator",
+      "title": "发电机",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/generator/latest/generator_zh_CN.html",
+      "order": 10,
+      "keywords": [
+        "发电机",
+        "电磁感应",
+        "交流电"
+      ]
+    },
+    {
+      "slug": "faradays-electromagnetic-lab",
+      "title": "法拉第电磁实验室",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/faradays-electromagnetic-lab/latest/faradays-electromagnetic-lab_zh_CN.html",
+      "order": 11,
+      "keywords": [
+        "电磁感应",
+        "法拉第",
+        "磁通量",
+        "感应电流"
+      ]
+    },
+    {
+      "slug": "faradays-law",
+      "title": "法拉第定律",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/faradays-law/latest/faradays-law_zh_CN.html",
+      "order": 12,
+      "keywords": [
+        "电磁感应",
+        "法拉第定律",
+        "磁通量",
+        "感应电动势"
+      ]
+    },
+    {
+      "slug": "color-vision",
+      "title": "光的混合",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "biology"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/color-vision/latest/color-vision_zh_CN.html",
+      "order": 13,
+      "keywords": [
+        "色觉",
+        "视锥细胞",
+        "光的混合",
+        "色光"
+      ]
+    },
+    {
+      "slug": "bending-light",
+      "title": "光的折射",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/bending-light/latest/bending-light_zh_CN.html",
+      "order": 14,
+      "keywords": [
+        "折射",
+        "反射",
+        "全反射",
+        "折射率",
+        "透镜"
+      ]
+    },
+    {
+      "slug": "blackbody-spectrum",
+      "title": "黑体辐射",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/blackbody-spectrum/latest/blackbody-spectrum_zh_CN.html",
+      "order": 15,
+      "keywords": [
+        "黑体辐射",
+        "光谱",
+        "温度",
+        "电磁波"
+      ]
+    },
+    {
+      "slug": "hookes-law",
+      "title": "胡克定律",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/hookes-law/latest/hookes-law_zh_CN.html",
+      "order": 16,
+      "keywords": [
+        "胡克定律",
+        "弹力",
+        "劲度系数",
+        "弹性势能"
+      ]
+    },
+    {
+      "slug": "geometric-optics",
+      "title": "几何光学",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/geometric-optics/latest/geometric-optics_zh_CN.html",
+      "order": 17,
+      "keywords": [
+        "光的折射",
+        "光的反射",
+        "透镜",
+        "光学"
+      ]
+    },
+    {
+      "slug": "geometric-optics-basics",
+      "title": "几何光学：基础",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/geometric-optics-basics/latest/geometric-optics-basics_zh_CN.html",
+      "order": 18,
+      "keywords": [
+        "光的折射",
+        "光的反射",
+        "透镜",
+        "光学",
+        "光路图"
+      ]
+    },
+    {
+      "slug": "circuit-construction-kit-ac-virtual-lab",
+      "title": "交流虚拟实验室",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/circuit-construction-kit-ac-virtual-lab/latest/circuit-construction-kit-ac-virtual-lab_zh_CN.html",
+      "order": 19,
+      "keywords": [
+        "交流电",
+        "串联",
+        "并联",
+        "电路"
+      ]
+    },
+    {
+      "slug": "john-travoltage",
+      "title": "静电电压",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/john-travoltage/latest/john-travoltage_zh_CN.html",
+      "order": 20,
+      "keywords": []
+    },
+    {
+      "slug": "keplers-laws",
+      "title": "开普勒定律",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/keplers-laws/latest/keplers-laws_zh_CN.html",
+      "order": 21,
+      "keywords": [
+        "开普勒定律",
+        "天体运动",
+        "行星",
+        "椭圆轨道"
+      ]
+    },
+    {
+      "slug": "coulombs-law",
+      "title": "库仑定律",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/coulombs-law/latest/coulombs-law_zh_CN.html",
+      "order": 22,
+      "keywords": [
+        "库仑定律",
+        "静电力",
+        "点电荷",
+        "电荷量"
+      ]
+    },
+    {
+      "slug": "forces-and-motion-basics",
+      "title": "力和运动：基础",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/forces-and-motion-basics/latest/forces-and-motion-basics_zh_CN.html",
+      "order": 23,
+      "keywords": [
+        "牛顿第一定律",
+        "力",
+        "运动",
+        "加速度",
+        "平衡",
+        "摩擦力"
+      ]
+    },
+    {
+      "slug": "rutherford-scattering",
+      "title": "卢瑟福散射",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/rutherford-scattering/latest/rutherford-scattering_zh_CN.html",
+      "order": 24,
+      "keywords": [
+        "卢瑟福",
+        "α粒子散射",
+        "原子核式结构"
+      ]
+    },
+    {
+      "slug": "density",
+      "title": "密度",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "biology",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/density/latest/density_zh_CN.html",
+      "order": 25,
+      "keywords": [
+        "密度",
+        "质量",
+        "体积",
+        "浮力"
+      ]
+    },
+    {
+      "slug": "friction",
+      "title": "摩擦力",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/friction/latest/friction_zh_CN.html",
+      "order": 26,
+      "keywords": [
+        "摩擦力",
+        "滑动摩擦",
+        "静摩擦",
+        "受力分析"
+      ]
+    },
+    {
+      "slug": "energy-forms-and-changes",
+      "title": "能量的形式和转换",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/energy-forms-and-changes/latest/energy-forms-and-changes_zh_CN.html",
+      "order": 27,
+      "keywords": [
+        "能量转化",
+        "能量守恒",
+        "热能",
+        "电能"
+      ]
+    },
+    {
+      "slug": "energy-skate-park",
+      "title": "能量滑板竞技场",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/energy-skate-park/latest/energy-skate-park_zh_CN.html",
+      "order": 28,
+      "keywords": [
+        "机械能",
+        "能量守恒",
+        "动能",
+        "势能",
+        "能量转化"
+      ]
+    },
+    {
+      "slug": "energy-skate-park-basics",
+      "title": "能量滑板竞技场: 基础",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/energy-skate-park-basics/latest/energy-skate-park-basics_zh_CN.html",
+      "order": 29,
+      "keywords": [
+        "机械能",
+        "能量守恒",
+        "动能",
+        "势能"
+      ]
+    },
+    {
+      "slug": "collision-lab",
+      "title": "碰撞实验室",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/collision-lab/latest/collision-lab_zh_CN.html",
+      "order": 30,
+      "keywords": [
+        "动量",
+        "碰撞",
+        "动量守恒",
+        "弹性碰撞"
+      ]
+    },
+    {
+      "slug": "balancing-act",
+      "title": "平衡探究实验",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/balancing-act/latest/balancing-act_zh_CN.html",
+      "order": 31,
+      "keywords": [
+        "力矩",
+        "杠杆",
+        "平衡",
+        "重心"
+      ]
+    },
+    {
+      "slug": "balloons-and-static-electricity",
+      "title": "气球和静电（摩擦起电）",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/balloons-and-static-electricity/latest/balloons-and-static-electricity_zh_CN.html",
+      "order": 32,
+      "keywords": [
+        "静电",
+        "摩擦起电",
+        "电荷",
+        "电荷守恒"
+      ]
+    },
+    {
+      "slug": "models-of-the-hydrogen-atom",
+      "title": "氢原子模型",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/models-of-the-hydrogen-atom/latest/models-of-the-hydrogen-atom_zh_CN.html",
+      "order": 33,
+      "keywords": [
+        "氢原子",
+        "能级",
+        "玻尔模型",
+        "原子物理",
+        "光谱"
+      ]
+    },
+    {
+      "slug": "wave-on-a-string",
+      "title": "绳波",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/wave-on-a-string/latest/wave-on-a-string_zh_CN.html",
+      "order": 34,
+      "keywords": [
+        "机械波",
+        "横波",
+        "波长",
+        "频率",
+        "波速"
+      ]
+    },
+    {
+      "slug": "under-pressure",
+      "title": "受到压力",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/under-pressure/latest/under-pressure_zh_CN.html",
+      "order": 35,
+      "keywords": [
+        "压强",
+        "液体压强",
+        "大气压",
+        "流体"
+      ]
+    },
+    {
+      "slug": "gravity-force-lab",
+      "title": "万有引力实验",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gravity-force-lab/latest/gravity-force-lab_zh_CN.html",
+      "order": 36,
+      "keywords": [
+        "万有引力",
+        "重力",
+        "引力",
+        "质量"
+      ]
+    },
+    {
+      "slug": "vector-addition",
+      "title": "向量相加",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/vector-addition/latest/vector-addition_zh_CN.html",
+      "order": 37,
+      "keywords": [
+        "矢量",
+        "力的合成",
+        "平行四边形定则",
+        "向量"
+      ]
+    },
+    {
+      "slug": "projectile-motion",
+      "title": "斜抛运动",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/projectile-motion/latest/projectile-motion_zh_CN.html",
+      "order": 38,
+      "keywords": [
+        "平抛运动",
+        "斜抛运动",
+        "运动的合成与分解",
+        "抛体运动"
+      ]
+    },
+    {
+      "slug": "gravity-force-lab-basics",
+      "title": "引力实验室：基础",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gravity-force-lab-basics/latest/gravity-force-lab-basics_zh_CN.html",
+      "order": 39,
+      "keywords": [
+        "万有引力",
+        "重力",
+        "引力"
+      ]
+    },
+    {
+      "slug": "masses-and-springs",
+      "title": "质量和弹簧",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/masses-and-springs/latest/masses-and-springs_zh_CN.html",
+      "order": 40,
+      "keywords": [
+        "弹簧振子",
+        "简谐运动",
+        "胡克定律",
+        "弹性势能"
+      ]
+    },
+    {
+      "slug": "masses-and-springs-basics",
+      "title": "质量与弹簧：基础",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/masses-and-springs-basics/latest/masses-and-springs-basics_zh_CN.html",
+      "order": 41,
+      "keywords": [
+        "弹簧振子",
+        "简谐运动",
+        "胡克定律"
+      ]
+    },
+    {
+      "slug": "pendulum-lab",
+      "title": "钟摆实验",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/pendulum-lab/latest/pendulum-lab_zh_CN.html",
+      "order": 42,
+      "keywords": [
+        "单摆",
+        "简谐运动",
+        "周期",
+        "重力加速度"
+      ]
+    },
+    {
+      "slug": "gravity-and-orbits",
+      "title": "重力和轨道",
+      "subject": "physics",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gravity-and-orbits/latest/gravity-and-orbits_zh_CN.html",
+      "order": 43,
+      "keywords": [
+        "万有引力",
+        "天体运动",
+        "卫星",
+        "轨道"
+      ]
+    },
+    {
+      "slug": "circuit-construction-kit-ac",
+      "title": "Circuit Construction Kit: AC",
+      "subject": "physics",
+      "subjects": [
+        "physics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/circuit-construction-kit-ac/latest/circuit-construction-kit-ac_zh_CN.html",
+      "order": 44,
+      "keywords": []
+    },
+    {
+      "slug": "beers-law-lab",
+      "title": "比尔定律实验",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/beers-law-lab/latest/beers-law-lab_zh_CN.html",
+      "order": 45,
+      "keywords": [
+        "分光光度计",
+        "吸光度",
+        "比尔定律",
+        "透光率"
+      ]
+    },
+    {
+      "slug": "build-a-molecule",
+      "title": "创造一个分子",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/build-a-molecule/latest/build-a-molecule_zh_CN.html",
+      "order": 46,
+      "keywords": [
+        "分子",
+        "化学键",
+        "原子",
+        "分子式"
+      ]
+    },
+    {
+      "slug": "reactants-products-and-leftovers",
+      "title": "反应物，生成物及未反应物",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/reactants-products-and-leftovers/latest/reactants-products-and-leftovers_zh_CN.html",
+      "order": 47,
+      "keywords": [
+        "化学平衡",
+        "可逆反应",
+        "转化率",
+        "极限转化"
+      ]
+    },
+    {
+      "slug": "molecule-polarity",
+      "title": "分子极性",
+      "subject": "chemistry",
+      "subjects": [
+        "biology",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/molecule-polarity/latest/molecule-polarity_zh_CN.html",
+      "order": 48,
+      "keywords": [
+        "分子极性",
+        "电负性",
+        "溶解性",
+        "相似相溶"
+      ]
+    },
+    {
+      "slug": "molecule-shapes",
+      "title": "分子形状",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/molecule-shapes/latest/molecule-shapes_zh_CN.html",
+      "order": 49,
+      "keywords": [
+        "分子构型",
+        "杂化",
+        "VSEPR",
+        "价层电子对互斥",
+        "空间结构"
+      ]
+    },
+    {
+      "slug": "molecule-shapes-basics",
+      "title": "分子形状:基础",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/molecule-shapes-basics/latest/molecule-shapes-basics_zh_CN.html",
+      "order": 50,
+      "keywords": [
+        "分子构型",
+        "VSEPR",
+        "空间结构"
+      ]
+    },
+    {
+      "slug": "molecules-and-light",
+      "title": "分子与光",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/molecules-and-light/latest/molecules-and-light_zh_CN.html",
+      "order": 51,
+      "keywords": [
+        "光谱",
+        "红外",
+        "紫外",
+        "分子振动"
+      ]
+    },
+    {
+      "slug": "diffusion",
+      "title": "扩散",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/diffusion/latest/diffusion_zh_CN.html",
+      "order": 52,
+      "keywords": [
+        "扩散",
+        "分子热运动",
+        "温度",
+        "浓度",
+        "渗透"
+      ]
+    },
+    {
+      "slug": "molarity",
+      "title": "摩尔浓度",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/molarity/latest/molarity_zh_CN.html",
+      "order": 53,
+      "keywords": [
+        "物质的量",
+        "摩尔浓度",
+        "溶液",
+        "容量瓶",
+        "浓度"
+      ]
+    },
+    {
+      "slug": "concentration",
+      "title": "浓度",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/concentration/latest/concentration_zh_CN.html",
+      "order": 54,
+      "keywords": [
+        "浓度",
+        "溶液",
+        "溶质",
+        "稀释"
+      ]
+    },
+    {
+      "slug": "balancing-chemical-equations",
+      "title": "配平化学方程式",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/balancing-chemical-equations/latest/balancing-chemical-equations_zh_CN.html",
+      "order": 55,
+      "keywords": [
+        "化学方程式",
+        "配平",
+        "化学计量数",
+        "质量守恒"
+      ]
+    },
+    {
+      "slug": "gases-intro",
+      "title": "气体基础",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gases-intro/latest/gases-intro_zh_CN.html",
+      "order": 56,
+      "keywords": [
+        "气体",
+        "压强",
+        "体积",
+        "温度"
+      ]
+    },
+    {
+      "slug": "gas-properties",
+      "title": "气体性质",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gas-properties/latest/gas-properties_zh_CN.html",
+      "order": 57,
+      "keywords": [
+        "理想气体",
+        "压强",
+        "体积",
+        "温度",
+        "气体摩尔体积"
+      ]
+    },
+    {
+      "slug": "acid-base-solutions",
+      "title": "酸碱溶液",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/acid-base-solutions/latest/acid-base-solutions_zh_CN.html",
+      "order": 58,
+      "keywords": [
+        "酸碱中和",
+        "pH",
+        "指示剂",
+        "电离平衡",
+        "强弱电解质"
+      ]
+    },
+    {
+      "slug": "isotopes-and-atomic-mass",
+      "title": "同位素和原子的质量",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/isotopes-and-atomic-mass/latest/isotopes-and-atomic-mass_zh_CN.html",
+      "order": 59,
+      "keywords": [
+        "同位素",
+        "核素",
+        "相对原子质量",
+        "质量数"
+      ]
+    },
+    {
+      "slug": "states-of-matter",
+      "title": "物质状态",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/states-of-matter/latest/states-of-matter_zh_CN.html",
+      "order": 60,
+      "keywords": [
+        "物态变化",
+        "分子间作用力",
+        "三态",
+        "熔化",
+        "蒸发"
+      ]
+    },
+    {
+      "slug": "states-of-matter-basics",
+      "title": "物质状态：基础",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/states-of-matter-basics/latest/states-of-matter-basics_zh_CN.html",
+      "order": 61,
+      "keywords": [
+        "物态变化",
+        "分子间作用力",
+        "三态"
+      ]
+    },
+    {
+      "slug": "atomic-interactions",
+      "title": "原子的相互作用",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/atomic-interactions/latest/atomic-interactions_zh_CN.html",
+      "order": 62,
+      "keywords": [
+        "分子间作用力",
+        "范德华力",
+        "氢键",
+        "色散力"
+      ]
+    },
+    {
+      "slug": "build-an-atom",
+      "title": "原子模型",
+      "subject": "chemistry",
+      "subjects": [
+        "physics",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/build-an-atom/latest/build-an-atom_zh_CN.html",
+      "order": 63,
+      "keywords": [
+        "原子结构",
+        "质子",
+        "中子",
+        "电子",
+        "原子核",
+        "核外电子"
+      ]
+    },
+    {
+      "slug": "ph-scale",
+      "title": "PH值",
+      "subject": "chemistry",
+      "subjects": [
+        "biology",
+        "chemistry",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/ph-scale/latest/ph-scale_zh_CN.html",
+      "order": 64,
+      "keywords": [
+        "pH",
+        "酸碱度",
+        "酶活性",
+        "酸碱指示剂"
+      ]
+    },
+    {
+      "slug": "ph-scale-basics",
+      "title": "pH值:基础",
+      "subject": "chemistry",
+      "subjects": [
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/ph-scale-basics/latest/ph-scale-basics_zh_CN.html",
+      "order": 65,
+      "keywords": []
+    },
+    {
+      "slug": "gene-expression-essentials",
+      "title": "基因表达基础",
+      "subject": "biology",
+      "subjects": [
+        "biology"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/gene-expression-essentials/latest/gene-expression-essentials_zh_CN.html",
+      "order": 66,
+      "keywords": [
+        "基因表达",
+        "转录",
+        "翻译",
+        "蛋白质合成",
+        "中心法则",
+        "mRNA"
+      ]
+    },
+    {
+      "slug": "membrane-transport",
+      "title": "膜转运",
+      "subject": "biology",
+      "subjects": [
+        "biology",
+        "chemistry"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/membrane-transport/latest/membrane-transport_zh_CN.html",
+      "order": 67,
+      "keywords": [
+        "渗透",
+        "扩散",
+        "协助扩散",
+        "主动运输",
+        "质壁分离",
+        "细胞膜",
+        "跨膜运输"
+      ]
+    },
+    {
+      "slug": "neuron",
+      "title": "神经元",
+      "subject": "biology",
+      "subjects": [
+        "biology"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/neuron/latest/neuron_zh_CN.html",
+      "order": 68,
+      "keywords": [
+        "神经元",
+        "神经调节",
+        "动作电位",
+        "静息电位",
+        "突触",
+        "反射弧"
+      ]
+    },
+    {
+      "slug": "natural-selection",
+      "title": "自然选择",
+      "subject": "biology",
+      "subjects": [
+        "biology"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/natural-selection/latest/natural-selection_zh_CN.html",
+      "order": 69,
+      "keywords": [
+        "自然选择",
+        "进化",
+        "变异",
+        "遗传",
+        "适应",
+        "生存斗争"
+      ]
+    },
+    {
+      "slug": "proportion-playground",
+      "title": "比例游乐场",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/proportion-playground/latest/proportion-playground_zh_CN.html",
+      "order": 70,
+      "keywords": [
+        "比例",
+        "正比例",
+        "反比例",
+        "比例尺"
+      ]
+    },
+    {
+      "slug": "ratio-and-proportion",
+      "title": "比率和比例",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/ratio-and-proportion/latest/ratio-and-proportion_zh_CN.html",
+      "order": 71,
+      "keywords": [
+        "比",
+        "比例",
+        "比值",
+        "比例关系"
+      ]
+    },
+    {
+      "slug": "expression-exchange",
+      "title": "表达式变换",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/expression-exchange/latest/expression-exchange_zh_CN.html",
+      "order": 72,
+      "keywords": [
+        "代数式",
+        "整式",
+        "代数变形"
+      ]
+    },
+    {
+      "slug": "unit-rates",
+      "title": "单位价格",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/unit-rates/latest/unit-rates_zh_CN.html",
+      "order": 73,
+      "keywords": [
+        "单位率",
+        "速度",
+        "单价",
+        "比例"
+      ]
+    },
+    {
+      "slug": "equality-explorer",
+      "title": "等式探索",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/equality-explorer/latest/equality-explorer_zh_CN.html",
+      "order": 74,
+      "keywords": [
+        "等式性质",
+        "一元一次方程",
+        "解方程"
+      ]
+    },
+    {
+      "slug": "equality-explorer-basics",
+      "title": "等式探索:基础",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/equality-explorer-basics/latest/equality-explorer-basics_zh_CN.html",
+      "order": 75,
+      "keywords": [
+        "等式性质",
+        "一元一次方程",
+        "解方程"
+      ]
+    },
+    {
+      "slug": "equality-explorer-two-variables",
+      "title": "等式探索:两个变量",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/equality-explorer-two-variables/latest/equality-explorer-two-variables_zh_CN.html",
+      "order": 76,
+      "keywords": [
+        "二元一次方程",
+        "等式",
+        "变量"
+      ]
+    },
+    {
+      "slug": "graphing-quadratics",
+      "title": "二次函数图像",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/graphing-quadratics/latest/graphing-quadratics_zh_CN.html",
+      "order": 77,
+      "keywords": [
+        "二次函数",
+        "顶点式",
+        "抛物线",
+        "对称轴"
+      ]
+    },
+    {
+      "slug": "plinko-probability",
+      "title": "二项分布弹珠台几率",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/plinko-probability/latest/plinko-probability_zh_CN.html",
+      "order": 78,
+      "keywords": [
+        "二项分布",
+        "概率",
+        "组合数",
+        "随机变量"
+      ]
+    },
+    {
+      "slug": "fractions-mixed-numbers",
+      "title": "分数：带分数",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/fractions-mixed-numbers/latest/fractions-mixed-numbers_zh_CN.html",
+      "order": 79,
+      "keywords": [
+        "带分数",
+        "假分数",
+        "分数"
+      ]
+    },
+    {
+      "slug": "fractions-equality",
+      "title": "分数：等式",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/fractions-equality/latest/fractions-equality_zh_CN.html",
+      "order": 80,
+      "keywords": [
+        "分数",
+        "等值分数",
+        "约分",
+        "通分"
+      ]
+    },
+    {
+      "slug": "fractions-intro",
+      "title": "分数：入门",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/fractions-intro/latest/fractions-intro_zh_CN.html",
+      "order": 81,
+      "keywords": [
+        "分数",
+        "分数意义",
+        "几分之几"
+      ]
+    },
+    {
+      "slug": "fraction-matcher",
+      "title": "分数配对",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/fraction-matcher/latest/fraction-matcher_zh_CN.html",
+      "order": 82,
+      "keywords": [
+        "分数",
+        "分数比较",
+        "约分"
+      ]
+    },
+    {
+      "slug": "build-a-fraction",
+      "title": "构建一个分数",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/build-a-fraction/latest/build-a-fraction_zh_CN.html",
+      "order": 83,
+      "keywords": [
+        "分数",
+        "分数意义",
+        "分数模型"
+      ]
+    },
+    {
+      "slug": "function-builder-basics",
+      "title": "函数构造器:基础",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/function-builder-basics/latest/function-builder-basics_zh_CN.html",
+      "order": 84,
+      "keywords": [
+        "函数",
+        "定义域",
+        "值域",
+        "映射"
+      ]
+    },
+    {
+      "slug": "graphing-slope-intercept",
+      "title": "绘图:斜率与截距",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/graphing-slope-intercept/latest/graphing-slope-intercept_zh_CN.html",
+      "order": 85,
+      "keywords": [
+        "一次函数",
+        "斜率",
+        "截距",
+        "直线"
+      ]
+    },
+    {
+      "slug": "make-a-ten",
+      "title": "获得一个10",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/make-a-ten/latest/make-a-ten_zh_CN.html",
+      "order": 86,
+      "keywords": [
+        "凑十法",
+        "加法",
+        "口算"
+      ]
+    },
+    {
+      "slug": "function-builder",
+      "title": "建立方程",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/function-builder/latest/function-builder_zh_CN.html",
+      "order": 87,
+      "keywords": [
+        "函数",
+        "定义域",
+        "值域",
+        "映射",
+        "函数解析式"
+      ]
+    },
+    {
+      "slug": "area-model-decimals",
+      "title": "面积模型：小数",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/area-model-decimals/latest/area-model-decimals_zh_CN.html",
+      "order": 88,
+      "keywords": [
+        "面积模型",
+        "小数",
+        "乘法"
+      ]
+    },
+    {
+      "slug": "area-model-multiplication",
+      "title": "面积模型乘法",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/area-model-multiplication/latest/area-model-multiplication_zh_CN.html",
+      "order": 89,
+      "keywords": [
+        "面积模型",
+        "乘法",
+        "多项式"
+      ]
+    },
+    {
+      "slug": "area-model-algebra",
+      "title": "面积模型代数",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/area-model-algebra/latest/area-model-algebra_zh_CN.html",
+      "order": 90,
+      "keywords": [
+        "面积模型",
+        "多项式",
+        "乘法公式",
+        "因式分解"
+      ]
+    },
+    {
+      "slug": "area-model-introduction",
+      "title": "面积模型入门",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/area-model-introduction/latest/area-model-introduction_zh_CN.html",
+      "order": 91,
+      "keywords": [
+        "面积模型",
+        "乘法",
+        "面积"
+      ]
+    },
+    {
+      "slug": "area-builder",
+      "title": "区域建造者",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/area-builder/latest/area-builder_zh_CN.html",
+      "order": 92,
+      "keywords": []
+    },
+    {
+      "slug": "curve-fitting",
+      "title": "曲线拟合",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "physics",
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/curve-fitting/latest/curve-fitting_zh_CN.html",
+      "order": 93,
+      "keywords": [
+        "回归",
+        "拟合",
+        "散点图",
+        "函数模型"
+      ]
+    },
+    {
+      "slug": "trig-tour",
+      "title": "三角函数之旅",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/trig-tour/latest/trig-tour_zh_CN.html",
+      "order": 94,
+      "keywords": [
+        "三角函数",
+        "单位圆",
+        "正弦",
+        "余弦",
+        "正切"
+      ]
+    },
+    {
+      "slug": "number-line-distance",
+      "title": "数轴：距离",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/number-line-distance/latest/number-line-distance_zh_CN.html",
+      "order": 95,
+      "keywords": [
+        "数轴",
+        "距离",
+        "绝对值"
+      ]
+    },
+    {
+      "slug": "number-line-operations",
+      "title": "数轴：运算",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/number-line-operations/latest/number-line-operations_zh_CN.html",
+      "order": 96,
+      "keywords": [
+        "数轴",
+        "有理数",
+        "加减法"
+      ]
+    },
+    {
+      "slug": "number-line-integers",
+      "title": "数轴：整数",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/number-line-integers/latest/number-line-integers_zh_CN.html",
+      "order": 97,
+      "keywords": [
+        "数轴",
+        "整数",
+        "相反数",
+        "绝对值"
+      ]
+    },
+    {
+      "slug": "number-play",
+      "title": "数字游戏",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/number-play/latest/number-play_zh_CN.html",
+      "order": 98,
+      "keywords": [
+        "数的认识",
+        "数数",
+        "数字"
+      ]
+    },
+    {
+      "slug": "arithmetic",
+      "title": "四则运算",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/arithmetic/latest/arithmetic_zh_CN.html",
+      "order": 99,
+      "keywords": [
+        "四则运算",
+        "乘法",
+        "除法",
+        "加法",
+        "减法"
+      ]
+    },
+    {
+      "slug": "vector-addition-equations",
+      "title": "向量的和：等式",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/vector-addition-equations/latest/vector-addition-equations_zh_CN.html",
+      "order": 100,
+      "keywords": [
+        "向量",
+        "向量加法",
+        "平面向量"
+      ]
+    },
+    {
+      "slug": "least-squares-regression",
+      "title": "一次线性函数的拟合",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/least-squares-regression/latest/least-squares-regression_zh_CN.html",
+      "order": 101,
+      "keywords": [
+        "最小二乘",
+        "线性回归",
+        "散点图",
+        "相关系数"
+      ]
+    },
+    {
+      "slug": "graphing-lines",
+      "title": "直线图形",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/graphing-lines/latest/graphing-lines_zh_CN.html",
+      "order": 102,
+      "keywords": [
+        "一次函数",
+        "直线",
+        "斜率",
+        "方程"
+      ]
+    },
+    {
+      "slug": "number-compare",
+      "title": "Number Compare",
+      "subject": "math-and-statistics",
+      "subjects": [
+        "math-and-statistics"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/number-compare/latest/number-compare_zh_CN.html",
+      "order": 103,
+      "keywords": []
+    },
+    {
+      "slug": "greenhouse-effect",
+      "title": "温室效应",
+      "subject": "earth-and-space",
+      "subjects": [
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/greenhouse-effect/latest/greenhouse-effect_zh_CN.html",
+      "order": 104,
+      "keywords": [
+        "温室效应",
+        "全球变暖",
+        "碳循环",
+        "大气",
+        "温室气体"
+      ]
+    },
+    {
+      "slug": "my-solar-system",
+      "title": "我的太阳系",
+      "subject": "earth-and-space",
+      "subjects": [
+        "physics",
+        "earth-and-space"
+      ],
+      "url": "https://phet.colorado.edu/sims/html/my-solar-system/latest/my-solar-system_zh_CN.html",
+      "order": 105,
+      "keywords": [
+        "太阳系",
+        "行星",
+        "地球",
+        "公转",
+        "自转",
+        "天体"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test/.tmp/
+.workbuddy/
+*.log
+
+# 个人教学课件与本地测试夹具（不公开分发；说明见 test/fixtures/README.md）
+test/fixtures/*
+!test/fixtures/README.md

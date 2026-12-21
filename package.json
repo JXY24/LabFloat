@@ -1,0 +1,99 @@
+{
+  "name": "labfloat",
+  "productName": "LabFloat",
+  "version": "1.3.0",
+  "description": "LabFloat 实验浮窗 — 悬浮在 WPS、Word、PDF 之上的离线 HTML 虚拟实验室",
+  "main": "src/main/main.js",
+  "author": "LabFloat Contributors",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/make-icon.js",
+    "start": "electron .",
+    "icon": "node scripts/make-icon.js",
+    "catalog:phet": "node scripts/fetch-phet-catalog.js",
+    "pack": "node scripts/make-icon.js && electron-builder --win --x64",
+    "pack:dir": "node scripts/make-icon.js && electron-builder --win dir --x64",
+    "pack:portable": "node scripts/make-icon.js && electron-builder --win portable --x64",
+    "test:unit": "node test/unit.js",
+    "test:functional": "node test/functional.js",
+    "test:os": "node test/os-interaction.js",
+    "test": "node test/unit.js && node test/functional.js",
+    "test:v13": "node test/v13-features.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6"
+  },
+  "build": {
+    "appId": "com.labfloat.desktop",
+    "productName": "LabFloat",
+    "copyright": "Copyright © 2026 LabFloat",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "extraResources": [
+      {
+        "from": "assets/demo-lab",
+        "to": "demo-lab"
+      },
+      {
+        "from": "assets/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "assets/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "assets/tray.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "assets/phet-sims.json",
+        "to": "phet-sims.json"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "LabFloat-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "LabFloat-${version}-Portable.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JXY24/LabFloat.git"
+  },
+  "homepage": "https://github.com/JXY24/LabFloat#readme",
+  "bugs": {
+    "url": "https://github.com/JXY24/LabFloat/issues"
+  }
+}
