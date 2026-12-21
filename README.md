@@ -6,6 +6,8 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 
 源码仓库：<https://github.com/JXY24/LabFloat>　·　许可证：[MIT](LICENSE)　·　PhET 互动模拟由 [PhET Interactive Simulations, University of Colorado Boulder](https://phet.colorado.edu) 提供（CC BY-NC 4.0）
 
+**下载免安装包**：[GitHub Releases · v1.3.0](https://github.com/JXY24/LabFloat/releases/tag/v1.3.0) — 包含目录版 ZIP（推荐）与单文件 Portable EXE 及 SHA-256 校验值。
+
 | 界面 | 学科与 PhET 内置实验库 |
 | --- | --- |
 | ![LabFloat 面板（浅色磨砂）](docs/screenshots/ui-01-panel-light.png) | ![按学科分类的 PhET 内置实验库](docs/screenshots/ui-12-phet-biology-drawer.png) |
@@ -15,7 +17,7 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 
 ## 一、交付物
 
-下表为本机打包产物（`dist/` 与 `test/fixtures/` 中的个人教学课件不随 Git 仓库分发；克隆源码后执行 `npm run pack` 即可生成同样的免安装包）：
+下表为本机打包产物（`test/fixtures/` 中的个人教学课件不随 Git 仓库分发）。可直接从 [GitHub Releases](https://github.com/JXY24/LabFloat/releases/tag/v1.3.0) 下载附件，或克隆源码后执行 `npm run pack` 生成同样的免安装包：
 
 | 文件 | 大小 | 说明 |
 | --- | ---: | --- |
