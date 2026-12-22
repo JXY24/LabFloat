@@ -11,6 +11,8 @@ V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运�
 
 **宣发视频（v3.1，64 秒 · 1080p）**：[下载 MP4](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-1080p.mp4)　·　[分镜与旁白](docs/promo/LabFloat-Promo-script.md)　·　[产品价值梳理](docs/promo/LabFloat-Promo-Brief.md)
 
+**抖音竖屏版（9:16 · 50 秒 · 无二维码）**：[下载 MP4](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-Vertical-1080x1920.mp4)　·　[竖版封面](docs/promo/LabFloat-Promo-Vertical-poster.jpg)　·　[发布文案与分镜](docs/promo/LabFloat-Promo-Douyin.md)
+
 [![LabFloat 宣发片封面：让每一页课件，都能长出实验。](docs/promo/LabFloat-Promo-poster.jpg)](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-1080p.mp4)
 
 | 界面 | 学科与 PhET 内置实验库 |

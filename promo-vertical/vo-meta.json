@@ -1,0 +1,67 @@
+{
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "rate": "+6%",
+  "pitch": "+0Hz",
+  "clips": {
+    "v01": {
+      "text": "讲到一半，切出课件找实验。课堂，不该被打断。",
+      "duration": 5.217,
+      "wav": "audio/vo_v01.wav"
+    },
+    "v02": {
+      "text": "LabFloat。把实验室，浮在课件上。",
+      "duration": 4.041,
+      "wav": "audio/vo_v02.wav"
+    },
+    "v03": {
+      "text": "一颗悬浮球，常驻所有窗口之上。",
+      "duration": 3.465,
+      "wav": "audio/vo_v03.wav"
+    },
+    "v04": {
+      "text": "点一下，展开。缩放、透明，都不挡板书。",
+      "duration": 4.785,
+      "wav": "audio/vo_v04.wav"
+    },
+    "v05": {
+      "text": "先选你教的学科。",
+      "duration": 2.097,
+      "wav": "audio/vo_v05.wav"
+    },
+    "v06": {
+      "text": "一百零六个 PhET 互动模拟，即刻就位。",
+      "duration": 4.161,
+      "wav": "audio/vo_v06.wav"
+    },
+    "v07": {
+      "text": "搜「物质的跨膜运输方式」，膜转运虚拟实验台立刻出现。",
+      "duration": 5.289,
+      "wav": "audio/vo_v07.wav"
+    },
+    "v08": {
+      "text": "打开一次，自动缓存。断网，也照常上课。",
+      "duration": 4.761,
+      "wav": "audio/vo_v08.wav"
+    },
+    "v09": {
+      "text": "低配电脑？收起就不占用，待机内存减半。",
+      "duration": 4.617,
+      "wav": "audio/vo_v09.wav"
+    },
+    "v10": {
+      "text": "自己的实验，拖进来就能用。免安装，免管理员。",
+      "duration": 5.001,
+      "wav": "audio/vo_v10.wav"
+    },
+    "v11": {
+      "text": "LabFloat，开源免费。GitHub 搜索 LabFloat。",
+      "duration": 4.737,
+      "wav": "audio/vo_v11.wav"
+    },
+    "v12": {
+      "text": "让每一页课件，都能长出实验。",
+      "duration": 3.081,
+      "wav": "audio/vo_v12.wav"
+    }
+  }
+}

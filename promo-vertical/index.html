@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LabFloat · 抖音竖屏版 9:16</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tone="dark">
+<div id="stage">
+  <canvas id="fx" width="540" height="960"></canvas>
+  <canvas id="fx2" width="1080" height="1920"></canvas>
+
+  <!-- ================= S0 · 被切碎的课堂 ================= -->
+  <section class="act" id="s0">
+    <div class="s0-bg" id="s0bg"><img src="../docs/screenshots/wps-01-slide1-baseline.png" alt=""></div>
+    <div class="s0-shade"></div>
+    <div class="eye" id="s0eye"><i class="dot blue"></i>课堂实录 · 讲到一半</div>
+    <div class="s0-hook" id="s0hook">
+      <span class="l"><span id="s0h1">讲到一半，</span></span>
+      <span class="l"><span id="s0h2">切出课件，</span></span>
+      <span class="l"><span id="s0h3">去找实验。</span></span>
+    </div>
+    <div class="s0-hit" id="s0hit">
+      <span class="l"><span id="s0a">课堂，</span></span>
+      <span class="l"><span id="s0b" class="grad-ice">不该被打断。</span></span>
+    </div>
+    <div class="s0-cards" id="s0cards">
+      <div class="s0card" id="s0c1"><img src="../docs/screenshots/wps-01-slide1-baseline.png" alt=""></div>
+      <div class="s0card" id="s0c2"><img src="../docs/screenshots/ui-14-phet-membrane-home.png" alt=""></div>
+      <div class="s0card" id="s0c3"><img src="../docs/screenshots/ui-12-phet-biology-drawer.png" alt=""></div>
+      <div class="s0cardlabel" id="s0cl">WPS 演示 &nbsp;→&nbsp; PhET &nbsp;→&nbsp; 实验库 &nbsp;→&nbsp; 再切回来</div>
+    </div>
+  </section>
+
+  <!-- ================= S1 · 悬浮球 → 面板 ================= -->
+  <section class="act" id="s1">
+    <div class="s1-brand" id="s1brand">
+      <div class="orbwrap" id="s1orb"><span class="orb-ring r1"></span><span class="orb-ring r2"></span><img src="assets/icon.png" alt=""></div>
+      <div class="s1-name" id="s1name"><span class="grad-ice">LabFloat</span></div>
+      <div class="s1-dek" id="s1dek">实验浮窗 &nbsp;·&nbsp; 把实验室浮在课件上</div>
+      <div class="s1-tags" id="s1tags"><span>WPS 演示</span><span>PDF</span><span>任意窗口</span></div>
+      <div class="s1-line" id="s1line"></div>
+      <div class="s1-foot" id="s1foot">Windows 10 / 11 &nbsp;·&nbsp; 免安装 &nbsp;·&nbsp; 免管理员 &nbsp;·&nbsp; 不写系统目录</div>
+    </div>
+    <div class="s1-wps" id="s1wps"><img src="../docs/screenshots/wps-01-slide1-baseline.png" alt=""><div class="wps-sheen"></div></div>
+    <div class="s1-float" id="s1float"><span class="fring a" id="s1ringA"></span><span class="fring b" id="s1ringB"></span><img src="assets/icon.png" alt=""><em>常驻置顶 · 不抢焦点</em></div>
+    <div class="s1-panel" id="s1panel"><img src="../docs/screenshots/ui-02-panel-anaerobic.png" alt=""></div>
+    <div class="s1-specs" id="s1specs">
+      <div class="spec" id="sp1"><i class="d cyan"></i><b>960 × 640</b> 默认面板</div>
+      <div class="spec" id="sp2"><i class="d blue"></i><b>四档预设</b> 720 → 1440</div>
+      <div class="spec" id="sp3"><i class="d teal"></i><b>八向缩放</b> 最小 560 × 380</div>
+      <div class="spec" id="sp4"><i class="d violet"></i><b>25–70%</b> 球体透明</div>
+    </div>
+  </section>
+
+  <!-- ================= S2 · 学科 / 106 / 搜索（珍珠白） ================= -->
+  <section class="act light" id="s2">
+    <div class="s2-b1" id="s2b1">
+      <div class="eye dark" id="s2eye1"><i class="dot blue"></i>STEP 01 · 先选任教学科</div>
+      <h2 class="s2-h"><span class="l"><span id="s2h1a">先选，</span></span><span class="l"><span id="s2h1b" class="grad-blue">你教的学科。</span></span></h2>
+      <div class="subgrid" id="s2subj">
+        <div class="subj" id="sj0"><div class="s-orb" style="--c1:#2F6BFF;--c2:#7FB3FF">物</div><b>物理</b><em>56</em><span>个内置实验</span></div>
+        <div class="subj" id="sj1"><div class="s-orb" style="--c1:#E9762B;--c2:#FFB36B">化</div><b>化学</b><em>30</em><span>个内置实验</span></div>
+        <div class="subj" id="sj2"><div class="s-orb" style="--c1:#12A36B;--c2:#6EE7B7">生</div><b>生物</b><em>8</em><span>个内置实验</span></div>
+        <div class="subj" id="sj3"><div class="s-orb" style="--c1:#5B5BD6;--c2:#A5A0FF">数</div><b>数学</b><em>43</em><span>个内置实验</span></div>
+        <div class="subj" id="sj4"><div class="s-orb" style="--c1:#0E8C9E;--c2:#67E8F9">地</div><b>地球科学</b><em>19</em><span>个内置实验</span></div>
+      </div>
+    </div>
+
+    <div class="s2-b2" id="s2b2">
+      <div class="eye dark" id="s2eye2"><i class="dot blue"></i>PhET · 官方中文 HTML5</div>
+      <div class="num106 grad-blue" id="s2num">0</div>
+      <div class="numlabel" id="s2nl"><b>个互动模拟</b><span>即刻就位</span></div>
+      <div class="mbars" id="s2mb">
+        <div><label>物理</label><i><em style="--w:100%;--c:#2F6BFF"></em></i><b>56</b></div>
+        <div><label>化学</label><i><em style="--w:54%;--c:#F08A3C"></em></i><b>30</b></div>
+        <div><label>生物</label><i><em style="--w:14%;--c:#19A974"></em></i><b>8</b></div>
+        <div><label>数学</label><i><em style="--w:77%;--c:#6366F1"></em></i><b>43</b></div>
+        <div><label>地球科学</label><i><em style="--w:34%;--c:#0EA5B7"></em></i><b>19</b></div>
+      </div>
+    </div>
+
+    <div class="s2-b3" id="s2b3">
+      <div class="eye dark center" id="s2eye3"><i class="dot blue"></i>用备课的语言搜索</div>
+      <div class="vsearch" id="s2search">
+        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.8 15.8 4.6 4.6"/></svg>
+        <span class="ph" id="s2ph">搜索实验名称，或知识点</span>
+        <span class="typed" id="s2typed"></span><span class="caret" id="s2caret"></span>
+        <span class="alias" id="s2alias">别名 · 知识点</span>
+      </div>
+      <div class="vresult" id="s2res">
+        <div class="r-glow"></div>
+        <div class="r-orb">生</div>
+        <div class="r-txt"><b>膜转运虚拟实验台</b><span>PhET 虚拟实验台 · 生物 · 离线可用</span></div>
+        <div class="r-go">打开 <i>→</i></div>
+      </div>
+      <div class="vpreviews" id="s2prev">
+        <div class="pv" id="pv1"><img src="../docs/screenshots/ui-14-phet-membrane-home.png" alt=""><span>膜转运 · 首页</span></div>
+        <div class="pv" id="pv2"><img src="../docs/screenshots/ui-15-phet-assist-screen.png" alt=""><span>协助扩散</span></div>
+        <div class="pv" id="pv3"><img src="../docs/screenshots/ui-16-phet-slow-mode.png" alt=""><span>慢速模式</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S3 · 离线 / 低配 / 导入（霓虹暗场） ================= -->
+  <section class="act" id="s3">
+    <div class="s3-b1" id="s3b1">
+      <div class="eye" id="s3eye1"><i class="dot teal"></i>OFFLINE FIRST</div>
+      <h2 class="s3-h"><span class="l"><span id="s3h1a">打开一次，</span></span><span class="l"><span id="s3h1b" class="grad-teal">断网也能用。</span></span></h2>
+      <div class="s3-card" id="s3card"><img src="../docs/screenshots/ui-19-phet-offline-cached.png" alt=""></div>
+      <div class="s3-off" id="s3off">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 8.8a16 16 0 0 1 4.2-2.6M7.4 5.5a16 16 0 0 1 13 3.4M5 12a11 11 0 0 1 3-2M9.5 10.2a11 11 0 0 1 10 1.9M8.6 15.4a6 6 0 0 1 6.8 0M12 19h.01"/><path d="M3 3l18 18"/></svg>
+        <span>离线可用</span>
+      </div>
+      <div class="s3-pill" id="s3pill"><i class="check">✓</i><div><b>已缓存到本机</b><span>约 3.3 MB · 断网也可打开</span></div></div>
+    </div>
+
+    <div class="s3-b2" id="s3b2">
+      <div class="eye" id="s3eye2"><i class="dot neon"></i>低配电脑 · 实测</div>
+      <h2 class="s3-h small"><span class="l"><span id="s3h2a">收起，就不占用。</span></span></h2>
+      <div class="pct grad-neon" id="s3pct">−0%</div>
+      <div class="pctsub" id="s3sub">待机内存 &nbsp;722 MB → <b>336 MB</b> &nbsp;·&nbsp; 进程 7 → 4</div>
+      <div class="bars" id="s3bars">
+        <div class="barrow"><label>旧版</label><i><em id="barA"></em></i><b>722 MB</b></div>
+        <div class="barrow new"><label>LabFloat</label><i><em id="barB"></em></i><b>336 MB</b></div>
+      </div>
+      <div class="tiny" id="s3tiny">图标态不加载实验页面 &nbsp;·&nbsp; 收起时可选释放 iframe</div>
+    </div>
+
+    <div class="s3-b3" id="s3b3">
+      <div class="eye" id="s3eye3"><i class="dot amber"></i>自己的实验 · 本地优先</div>
+      <h2 class="s3-h small"><span class="l"><span id="s3h3a">拖进来，就能用。</span></span></h2>
+      <div class="s3-chips" id="s3chips"><span>免安装</span><span>免管理员</span><span>任意窗口</span></div>
+      <div class="s3-lib" id="s3lib"><img src="../docs/screenshots/ui-03-library-drawer.png" alt=""><div class="libflash" id="s3libflash"></div></div>
+      <div class="s3-done" id="s3done"><i>✓</i>已导入 · 保存到本机</div>
+      <div class="files" id="s3files">
+        <div class="file" id="file1"><i>HTML</i><span>index.html</span></div>
+        <div class="file" id="file2"><i>DIR</i><span>文件夹</span></div>
+        <div class="file" id="file3"><i>ZIP</i><span>实验包.zip</span></div>
+        <div class="file" id="file4"><i>.PK</i><span>实验.labpack</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= S4 · 终幕（宇宙蓝紫） ================= -->
+  <section class="act" id="s4">
+    <div class="s4-cards" id="s4cards">
+      <div class="fan f1"><img src="../docs/screenshots/ui-12-phet-biology-drawer.png" alt=""></div>
+      <div class="fan f2"><img src="../docs/screenshots/ui-17-class-list-favorites.png" alt=""></div>
+      <div class="fan f3"><img src="../docs/screenshots/ui-19-phet-offline-cached.png" alt=""></div>
+      <div class="fan f4"><img src="../docs/screenshots/wps-07-phet-over-wps-slideshow.png" alt=""></div>
+    </div>
+    <div class="s4-veil"></div>
+    <div class="s4-lock" id="s4lock">
+      <img class="s4-icon" id="s4icon" src="assets/icon.png" alt="">
+      <div class="s4-name" id="s4name"><span class="grad-ice">LabFloat</span></div>
+      <div class="s4-sub" id="s4sub">实验浮窗 &nbsp;·&nbsp; 开源免费</div>
+    </div>
+    <div class="s4-cta" id="s4cta">
+      <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.8 15.8 4.6 4.6"/></svg>
+      <b>GitHub 搜索 LabFloat</b>
+    </div>
+    <div class="s4-meta" id="s4meta">MIT License &nbsp;·&nbsp; v1.3.1 &nbsp;·&nbsp; 免安装 &nbsp;·&nbsp; 免管理员</div>
+    <div class="s4-tag" id="s4tag">
+      <span class="l"><span id="s4t1">让每一页课件，</span></span>
+      <span class="l"><span id="s4t2" class="grad-ice">都能长出实验。</span></span>
+    </div>
+    <div class="s4-foot" id="s4foot">WPS · PDF · 任意窗口 &nbsp;&nbsp;|&nbsp;&nbsp; PhET © University of Colorado Boulder · CC BY-NC 4.0</div>
+  </section>
+
+  <div id="grain"></div>
+  <div id="flash"></div>
+  <div id="streak"></div>
+  <div id="blackout"></div>
+  <div id="subsWrap"><div id="subs"></div></div>
+</div>
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

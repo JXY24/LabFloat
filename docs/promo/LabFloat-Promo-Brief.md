@@ -73,3 +73,7 @@ v2 的问题不在文案，而在**视觉语法太像排版精美的杂志**：�
 | 封面 | `docs/promo/LabFloat-Promo-poster.jpg`（终幕定格，61.1 s 帧） |
 | 旁白 | `zh-CN-XiaoxiaoNeural`，语速 +6%，音高 +0 Hz，14 句 / 语音净长 51.2 秒 |
 | 源工程 | `promo/`（`index.html` / `style.css` / `app.js` / `tts.py` / `music.js` / `sfx.js` / `mix.js` / `render.js`） |
+
+### 抖音竖屏版（9:16，50.2 秒）
+
+按抖音信息流安全区**原生重排**（非横屏裁切）：5 章、50.2 秒、12 句旁白（42.1 秒语音）、104 BPM 配乐；无二维码，终幕改为白底 CTA「GitHub 搜索 LabFloat」。成片 `docs/promo/LabFloat-Promo-Vertical-1080x1920.mp4`（1080×1920 · 30 fps · 1506 帧 · 21,797,076 字节 · −14.9 LUFS / TP −3.5 dBFS），封面 `docs/promo/LabFloat-Promo-Vertical-poster.jpg`，发布文案 / 话题 / 分镜见 [`LabFloat-Promo-Douyin.md`](LabFloat-Promo-Douyin.md)，源工程 `promo-vertical/`。
