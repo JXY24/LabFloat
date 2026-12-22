@@ -60,7 +60,7 @@ body[data-tone="light"] #subs { color: rgba(12, 19, 34, 0.82); text-shadow: 0 1p
 .s0-bg img { width: 100%; height: 100%; object-fit: cover; border-radius: 24px; }
 .s0-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 9, 18, 0.86) 0%, rgba(5, 9, 18, 0.62) 34%, rgba(5, 9, 18, 0.7) 62%, rgba(5, 9, 18, 0.94) 100%); }
 #s0eye { top: 250px; }
-.s0-hook { position: absolute; left: 64px; top: 322px; font-weight: 900; font-size: 132px; line-height: 1.1; letter-spacing: -0.035em; color: #f8faff; z-index: 6; }
+.s0-hook { position: absolute; left: 64px; top: 322px; font-weight: 900; font-size: 112px; line-height: 1.12; letter-spacing: -0.03em; color: #f8faff; z-index: 6; }
 .s0-hook .l, .s0-hit .l { }
 .s0-hook span > span, .s0-hit span > span { display: block; }
 .s0-hit { position: absolute; left: 58px; top: 340px; font-weight: 900; font-size: 170px; line-height: 1.1; letter-spacing: -0.04em; color: #f8faff; z-index: 6; }
@@ -85,6 +85,17 @@ body[data-tone="light"] #subs { color: rgba(12, 19, 34, 0.82); text-shadow: 0 1p
 .s0-orb img { position: relative; z-index: 2; width: 116px; height: 116px; border-radius: 28px; box-shadow: 0 24px 64px rgba(47, 107, 255, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 2px 0 rgba(255, 255, 255, 0.18); display: block; }
 .s0-orb-glow { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px 0 0 -150px; border-radius: 50%; background: radial-gradient(circle, rgba(84, 151, 255, 0.5) 0%, rgba(47, 107, 255, 0.18) 46%, rgba(47, 107, 255, 0) 72%); pointer-events: none; }
 .s0-ring { position: absolute; left: 50%; top: 50%; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 3px solid rgba(147, 219, 255, 0.88); opacity: 0; z-index: 1; will-change: transform, opacity; }
+.s0-alt { position: absolute; left: 64px; top: 790px; width: 952px; height: 620px; z-index: 5; opacity: 0; will-change: opacity; }
+.s0-altcard { position: absolute; inset: 0; border-radius: 26px; overflow: hidden; background: #0a101c; border: 1px solid rgba(255, 255, 255, 0.2); box-shadow: 0 40px 92px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 0 64px rgba(47, 107, 255, 0.16); opacity: 0; will-change: transform, opacity; }
+.s0-altbar { position: absolute; left: 0; top: 0; right: 0; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 18px; background: #0e1524; border-bottom: 1px solid rgba(255, 255, 255, 0.08); z-index: 2; }
+.s0-altbar i { width: 10px; height: 10px; border-radius: 50%; display: block; opacity: 0.92; }
+.s0-altbar i:nth-child(1) { background: #ee6a5f; }
+.s0-altbar i:nth-child(2) { background: #f4bd4f; }
+.s0-altbar i:nth-child(3) { background: #5bc46b; }
+.s0-altbar span { margin-left: 10px; font-size: 19px; font-weight: 700; letter-spacing: 0.08em; color: rgba(240, 246, 255, 0.86); white-space: nowrap; }
+.s0-altimg { position: absolute; left: 0; right: 0; top: 46px; bottom: 0; background: #0b1220; }
+.s0-altimg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 36%; }
+.s0-altflash { position: absolute; inset: 0; border-radius: 26px; background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9) 0%, rgba(190, 225, 255, 0.34) 38%, rgba(0, 0, 0, 0) 74%); mix-blend-mode: screen; opacity: 0; pointer-events: none; z-index: 6; }
 
 /* ================= S1 · orb -> panel ================= */
 .s1-brand { position: absolute; inset: 0; opacity: 0; will-change: transform, opacity, filter; }

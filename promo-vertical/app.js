@@ -306,7 +306,7 @@
     op(hook, 1);
     for (var i = 0; i < 3; i++) {
       var ln = $('#s0h' + (i + 1));
-      var inAt = [0.40, 1.56, 2.96][i];
+      var inAt = [0.38, 1.10, 2.25][i];
       var inK = eo(seg(t, inAt, inAt + 0.55));
       var outK = seg(t, 3.84 + i * 0.04, 3.84 + i * 0.04 + 0.32);
       op(ln, inK * (1 - outK));
@@ -317,8 +317,9 @@
     op(hit, 1);
     for (var j = 0; j < 2; j++) {
       var hl = $('#s0' + (j === 0 ? 'a' : 'b'));
-      var hi = eo(seg(t, 3.98 + j * 0.16, 4.58 + j * 0.16));
-      var ho = seg(t, 5.42, 5.84);
+      var hitAt = [4.14, 4.86][j];
+      var hi = eo(seg(t, hitAt, hitAt + 0.52));
+      var ho = seg(t, 5.86, 6.04);
       op(hl, hi * (1 - ho));
       tf(hl, 'translate3d(0,' + ((1 - hi) * 124 - ho * 120).toFixed(1) + 'px,0)');
       flt(hl, 'blur(' + (ho * 8 + (1 - hi) * 5).toFixed(2) + 'px)');
@@ -329,19 +330,16 @@
       var cd = S0_CARDS[c], el = cd.el;
       var kIn = clamp(spring(seg(t, cd.inAt, cd.inAt + 0.62)));
       var fo = seg(t, cd.inAt, cd.inAt + 0.22);
-      var absStart = 4.78 + c * 0.055;
-      var ab = eio(seg(t, absStart, absStart + 0.36));
-      var dxo = S0_ORB.x - (cd.x + cd.w / 2);
-      var dyo = S0_ORB.y - (cd.y + cd.h / 2);
-      var tx = dxo * ab;
-      var ty = (1 - kIn) * 56 + dyo * ab;
-      var sc = (0.86 + 0.14 * kIn) * (1 - 0.88 * ab);
-      var rot = cd.rot + (1 - kIn) * -7 + ab * ((c % 2 ? 1 : -1) * 22);
-      op(el, fo * (1 - ab));
-      tf(el, 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')');
-      flt(el, ab > 0 ? 'blur(' + (3 * ab).toFixed(2) + 'px)' : 'none');
+      var exAt = 3.96 + c * 0.045;
+      var ex = eio(seg(t, exAt, exAt + 0.30));
+      var ty = (1 - kIn) * 56 - 26 * ex;
+      var sc = (0.86 + 0.14 * kIn) * (1 - 0.08 * ex);
+      var rot = cd.rot + (1 - kIn) * -7 + (c % 2 ? 1 : -1) * 5 * ex;
+      op(el, fo * (1 - ex));
+      tf(el, 'translate3d(0,' + ty.toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')');
+      flt(el, ex > 0 ? 'blur(' + (4 * ex).toFixed(2) + 'px)' : 'none');
       el.style.zIndex = String(cd.z);
-      var hotNow = cd.hot.length && t >= cd.hot[0] && t <= cd.hot[1];
+      var hotNow = cd.hot.length && t >= cd.hot[0] && t <= cd.hot[1] && t < 3.92;
       el.classList.toggle('is-hot', !!hotNow);
     }
 
@@ -351,18 +349,32 @@
       var dtp = t - S0_PTS[q].t;
       if (dtp >= 0 && dtp < 0.3) press = Math.max(press, Math.exp(-dtp * 15));
     }
-    op(s0Ptr, seg(t, 0.48, 0.68) * (1 - seg(t, 4.48, 4.68)));
+    op(s0Ptr, seg(t, 0.48, 0.68) * (1 - seg(t, 3.86, 4.08)));
     tf(s0Ptr, 'translate3d(' + (pp.x - 4).toFixed(1) + 'px,' + (pp.y - 2).toFixed(1) + 'px,0) scale(' + (1 - 0.13 * press).toFixed(3) + ')');
 
-    /* orb appears and clears the clutter */
-    var orbK = clamp(spring(seg(t, 4.45, 4.98)));
-    op(s0Orb, seg(t, 4.45, 4.62));
-    tf(s0Orb, 'translate3d(0,' + ((1 - orbK) * 30 + Math.sin(Math.max(0, t - 4.45) * 2.3) * 2.6).toFixed(1) + 'px,0) scale(' + (0.3 + 0.7 * orbK).toFixed(4) + ')');
-    var rk = seg(t, 4.75, 5.26);
-    if (rk > 0 && rk < 1) {
-      op(s0Ring, (1 - rk) * 0.9);
-      tf(s0Ring, 'scale(' + (1 + 2.5 * eo(rk)).toFixed(3) + ')');
-    } else op(s0Ring, 0);
+    /* screen keeps jumping between the deck and the browser lab */
+    var s0Alt = $('#s0alt'), s0AltA = $('#s0altA'), s0AltB = $('#s0altB'), s0AltFlash = $('#s0altflash');
+    var SW = [4.34, 4.66, 4.98, 5.24, 5.50, 5.76];
+    op(s0Orb, 0); op(s0Ring, 0);
+    op(s0Alt, seg(t, 4.32, 4.42));
+    if (t >= SW[0]) {
+      var idx = 0;
+      for (var w = 0; w < SW.length; w++) if (t >= SW[w]) idx = w;
+      var act = idx % 2, swT = SW[idx];
+      var kIn = eo(seg(t, swT, swT + 0.13));
+      var fl = 0;
+      for (var w2 = 0; w2 <= idx; w2++) { var dtf = t - SW[w2]; if (dtf >= 0 && dtf < 0.24) fl = Math.max(fl, Math.exp(-dtf * 20)); }
+      op(s0AltA, 1);
+      op(s0AltB, idx >= 1 ? 1 : 0);
+      var elAct = act === 0 ? s0AltA : s0AltB;
+      var elOld = act === 0 ? s0AltB : s0AltA;
+      tf(elAct, 'translate3d(0,' + ((1 - kIn) * 22).toFixed(1) + 'px,0) scale(' + (0.982 + 0.018 * kIn).toFixed(4) + ')');
+      elAct.style.zIndex = '3';
+      elOld.style.zIndex = '2';
+      op(s0AltFlash, clamp(fl * 0.62, 0, 0.86));
+    } else {
+      op(s0AltA, 0); op(s0AltB, 0); op(s0AltFlash, 0);
+    }
   }
 
   /* =====================================================================
