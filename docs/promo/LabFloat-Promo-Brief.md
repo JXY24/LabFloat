@@ -76,4 +76,4 @@ v2 的问题不在文案，而在**视觉语法太像排版精美的杂志**：�
 
 ### 抖音竖屏版（9:16，59.6 秒，含实机操作录屏）
 
-按抖音信息流安全区**原生重排**（非横屏裁切）：6 章、59.6 秒、14 句旁白（49.0 秒语音）、104 BPM 配乐；**第 04 章（29.3–38.7 s）为实机操作录屏**——真实打包版 1.3.1 逐字输入「物质的跨膜运输方式」→ 点开「膜转运」→ PhET 离线副本约 1.1 s 加载 → 点「协助扩散」→ 切「慢速」，叠加光标/点击涟漪与三枚步骤胶囊（录制方式、重定时与如实边界见 Douyin 文档第 10 节）；无二维码，终幕为白底 CTA「GitHub 搜索 LabFloat」。成片 `docs/promo/LabFloat-Promo-Vertical-1080x1920.mp4`（1080×1920 · 30 fps · 1788 帧 · 25,260,945 字节 · −14.9 LUFS / TP −3.5 dBFS），封面 `docs/promo/LabFloat-Promo-Vertical-poster.jpg`，发布文案 / 话题 / 分镜见 [`LabFloat-Promo-Douyin.md`](LabFloat-Promo-Douyin.md)，源工程 `promo-vertical/`。
+按抖音信息流安全区**原生重排**（非横屏裁切）：6 章、59.6 秒、14 句旁白（49.1 秒语音）、104 BPM 配乐；**第 04 章（29.3–38.7 s）为实机操作录屏**——真实打包版 1.3.1 逐字输入「物质的跨膜运输方式」→ 点开「膜转运」→ PhET 离线副本约 1.1 s 加载 → 点「协助扩散」→ 切「慢速」，叠加光标/点击涟漪与三枚步骤胶囊（录制方式、重定时与如实边界见 Douyin 文档第 10 节）；无二维码，终幕为白底 CTA「GitHub 搜索 LabFloat」。开场导入词为「讲得正起劲，切出去找实验；再切回来，全班都在等你。」（对应三行大字与「全班，都在等你。」）；成片 `docs/promo/LabFloat-Promo-Vertical-1080x1920.mp4`（1080×1920 · 30 fps · 1788 帧 · 25,288,071 字节 · −14.9 LUFS / TP −3.5 dBFS），封面 `docs/promo/LabFloat-Promo-Vertical-poster.jpg`，发布文案 / 话题 / 分镜见 [`LabFloat-Promo-Douyin.md`](LabFloat-Promo-Douyin.md)，源工程 `promo-vertical/`。

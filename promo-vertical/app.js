@@ -27,7 +27,7 @@
   ];
 
   var SUBS = [
-    [0.50, 4.47, '讲到一半，切出课件找实验。<br>课堂，不该被打断。'],
+    [0.50, 4.57, '讲得正起劲，切出去找实验；<br>再切回来，全班都在等你。'],
     [6.80, 3.28, 'LabFloat。把实验室，浮在课件上。'],
     [10.62, 2.69, '一颗悬浮球，常驻所有窗口之上。'],
     [13.85, 4.03, '点一下，展开。缩放、透明，都不挡板书。'],
@@ -280,8 +280,9 @@
     op(hook, 1);
     for (var i = 0; i < 3; i++) {
       var ln = $('#s0h' + (i + 1));
-      var inK = eo(seg(t, 0.42 + i * 0.22, 0.42 + i * 0.22 + 0.55));
-      var outK = seg(t, 2.48 + i * 0.045, 2.48 + i * 0.045 + 0.34);
+      var inAt = [0.40, 1.56, 2.96][i];
+      var inK = eo(seg(t, inAt, inAt + 0.55));
+      var outK = seg(t, 3.84 + i * 0.04, 3.84 + i * 0.04 + 0.32);
       op(ln, inK * (1 - outK));
       tf(ln, 'translate3d(0,' + ((1 - inK) * 96 - outK * 110).toFixed(1) + 'px,0)');
       flt(ln, 'blur(' + (inK < 1 ? (1 - inK) * 6 : 0 + outK * 8).toFixed(2) + 'px)');
@@ -290,7 +291,7 @@
     op(hit, 1);
     for (var j = 0; j < 2; j++) {
       var hl = $('#s0' + (j === 0 ? 'a' : 'b'));
-      var hi = eo(seg(t, 2.82 + j * 0.16, 3.42 + j * 0.16));
+      var hi = eo(seg(t, 3.98 + j * 0.16, 4.58 + j * 0.16));
       var ho = seg(t, 5.42, 5.84);
       op(hl, hi * (1 - ho));
       tf(hl, 'translate3d(0,' + ((1 - hi) * 124 - ho * 120).toFixed(1) + 'px,0)');
