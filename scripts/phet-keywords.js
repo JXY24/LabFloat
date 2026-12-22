@@ -5,7 +5,7 @@
 // Keys are PhET sim slugs; values should stay short (≤ 8 terms each).
 module.exports = {
   // 生物 / 跨学科
-  'membrane-transport': ['渗透', '扩散', '协助扩散', '主动运输', '质壁分离', '细胞膜', '跨膜运输'],
+  'membrane-transport': ['渗透', '扩散', '协助扩散', '主动运输', '质壁分离', '细胞膜', '跨膜运输', '物质的跨膜运输方式'],
   'diffusion': ['扩散', '分子热运动', '温度', '浓度', '渗透'],
   'natural-selection': ['自然选择', '进化', '变异', '遗传', '适应', '生存斗争'],
   'gene-expression-essentials': ['基因表达', '转录', '翻译', '蛋白质合成', '中心法则', 'mRNA'],

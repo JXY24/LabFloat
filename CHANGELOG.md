@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本。每个版本都在 Windows 11 x64 实机（真实 WPS 演示、Edge PDF、真实系统鼠标与 PhET 联网环境）完成回归。
 
+## v1.3.1 — 知识点搜索别名与发行更新
+
+### 改进
+- 知识点搜索：为「膜转运」（PhET `membrane-transport`）补充教材章节式整句别名「物质的跨膜运输方式」，输入整句即可唯一命中「膜转运」；原有 7 个别名保持不变（`scripts/phet-keywords.js`、`assets/phet-sims.json`）。
+- 搜索逻辑无改动（仍为实验名称 + 学科 + 知识点关键词的子串匹配），仅更新内置目录数据并重新打包目录版 ZIP 与 Portable EXE。
+
+### 验证
+- `test/unit.js` 23/23、`test/functional.js` 29/29、`test/v13-features.js` 10/10；Electron 实测整句搜索唯一命中 `phet-membrane-transport`，旧别名「质壁分离」仍命中；`packaged-smoke`、`portable-smoke` 通过。
+- WPS 演示、Edge PDF、系统鼠标、PhET 联网真机项沿用 v1.3.0 已验证结论（v1.3.1 未改动界面、窗口与加载逻辑）。
+
 ## v1.3.0 — 面向真实课堂的低配优化与效率工具
 
 ### 低配电脑

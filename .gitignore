@@ -7,3 +7,6 @@ test/.tmp/
 # 个人教学课件与本地测试夹具（不公开分发；说明见 test/fixtures/README.md）
 test/fixtures/*
 !test/fixtures/README.md
+
+# 宣发成片作为 GitHub Release 附件发布（源工程与文档见 promo/、docs/promo/）
+docs/promo/*.mp4

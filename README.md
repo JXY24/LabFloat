@@ -1,12 +1,17 @@
-# LabFloat · 实验浮窗（v1.3.0）
+# LabFloat · 实验浮窗（v1.3.1）
 
 悬浮在 WPS 演示、WPS 文字、PDF 等任意窗口之上的离线 HTML 虚拟实验室工具。面向班级教学电脑设计：免安装、免管理员、离线可用，支持鼠标与希沃等触控大屏。  
 V1.2 起**首次使用必须先选择任教学科**，应用会按学科把 PhET 官方 HTML5 互动模拟直接导入为内置在线实验（共 106 个，中文界面，按物理 / 化学 / 生物 / 数学 / 地球科学分类）。  
-V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更省内存）与「省内存」模式、双屏/扩展屏切换与召回、PhET 离线缓存、课堂清单与快捷键、知识点别名搜索、整库备份恢复、触控友好模式、位置锁定、相对资源导入提示**。
+V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更省内存）与「省内存」模式、双屏/扩展屏切换与召回、PhET 离线缓存、课堂清单与快捷键、知识点别名搜索、整库备份恢复、触控友好模式、位置锁定、相对资源导入提示**。  
+V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运输方式」（输入整句即可命中），并更新发布包。
 
 源码仓库：<https://github.com/JXY24/LabFloat>　·　许可证：[MIT](LICENSE)　·　PhET 互动模拟由 [PhET Interactive Simulations, University of Colorado Boulder](https://phet.colorado.edu) 提供（CC BY-NC 4.0）
 
-**下载免安装包**：[GitHub Releases · v1.3.0](https://github.com/JXY24/LabFloat/releases/tag/v1.3.0) — 包含目录版 ZIP（推荐）与单文件 Portable EXE 及 SHA-256 校验值。
+**下载免安装包**：[GitHub Releases · v1.3.1](https://github.com/JXY24/LabFloat/releases/tag/v1.3.1) — 包含目录版 ZIP（推荐）与单文件 Portable EXE 及 SHA-256 校验值。
+
+**宣发视频（v3.1，64 秒 · 1080p）**：[下载 MP4](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-1080p.mp4)　·　[分镜与旁白](docs/promo/LabFloat-Promo-script.md)　·　[产品价值梳理](docs/promo/LabFloat-Promo-Brief.md)
+
+[![LabFloat 宣发片封面：让每一页课件，都能长出实验。](docs/promo/LabFloat-Promo-poster.jpg)](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-1080p.mp4)
 
 | 界面 | 学科与 PhET 内置实验库 |
 | --- | --- |
@@ -17,12 +22,12 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 
 ## 一、交付物
 
-下表为本机打包产物（`test/fixtures/` 中的个人教学课件不随 Git 仓库分发）。可直接从 [GitHub Releases](https://github.com/JXY24/LabFloat/releases/tag/v1.3.0) 下载附件，或克隆源码后执行 `npm run pack` 生成同样的免安装包：
+下表为本机打包产物（`test/fixtures/` 中的个人教学课件不随 Git 仓库分发）。可直接从 [GitHub Releases](https://github.com/JXY24/LabFloat/releases/tag/v1.3.1) 下载附件，或克隆源码后执行 `npm run pack` 生成同样的免安装包：
 
 | 文件 | 大小 | 说明 |
 | --- | ---: | --- |
-| `dist/LabFloat-1.3.0-win-x64.zip` | 约 152 MB | **主推**。免安装目录版，解压后直接运行 `LabFloat.exe`，启动快，最稳定 |
-| `dist/LabFloat-1.3.0-Portable.exe` | 约 106 MB | 单文件便携版，双击即用；首次启动需解压到临时目录，稍慢 |
+| `dist/LabFloat-1.3.1-win-x64.zip` | 约 152 MB | **主推**。免安装目录版，解压后直接运行 `LabFloat.exe`，启动快，最稳定 |
+| `dist/LabFloat-1.3.1-Portable.exe` | 约 106 MB | 单文件便携版，双击即用；首次启动需解压到临时目录，稍慢 |
 | `dist/win-unpacked/` | 约 360 MB | 未压缩的目录版（与 ZIP 内容一致） |
 | `README.md` | — | 本说明 |
 
@@ -33,7 +38,7 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 
 ### 1. 首次使用：先选学科
 
-1. 解压 `LabFloat-1.3.0-win-x64.zip` 到固定目录（如 `D:\Tools\LabFloat\`），双击 `LabFloat.exe`。
+1. 解压 `LabFloat-1.3.1-win-x64.zip` 到固定目录（如 `D:\Tools\LabFloat\`），双击 `LabFloat.exe`。
 2. 首次启动会自动展开面板并弹出**「先选择你的任教学科」**（必须选择，按 Esc 或点击空白处不会关闭）：物理（56 个 PhET 实验）、化学（30）、生物（8）、数学（43）、地球科学（19）。
    - 计数为 PhET 官方学科标签命中数，同一模拟可能同时属于多个学科（例如「密度」同时属于物理/化学/生物/地球科学）。
    - 选择某一学科后，该学科对应的 PhET 中文 HTML5 模拟会直接导入实验库，作为**内置在线链接**（`sourceType=url`、`builtin=phet`），并自动按学科归类；随后自动打开实验库并筛选到该学科。
@@ -54,7 +59,7 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 - 数据来自 PhET 官方中文元数据（`phet.colorado.edu/services/metadata/1.3/simulations?locale=zh_CN`，2026-12-21 获取），仅收录 HTML5 且含中文标题的模拟，共 106 个；随应用打包在 `resources/phet-sims.json`。
 - 每个内置实验使用 PhET **可直接嵌入的直链**：`https://phet.colorado.edu/sims/html/<slug>/latest/<slug>_zh_CN.html`。PhET HTML5 模拟是自包含的单文件 HTML（约 3 MB，脚本、图片、音频均已内联），**首次打开需要联网**；加载成功后应用会自动在后台把整份 HTML 保存为实验库内的离线副本（`library\<id>\index.html`），之后打开优先使用本机离线副本，**断网也能正常打开和交互**。抽屉中每条内置实验会标记「联网 / 离线可用」，「⋯ → 更新 PhET 离线副本」可手动重新下载最新版。
 - 粘贴 PhET 模拟页链接（如 `https://phet.colorado.edu/zh_CN/simulations/membrane-transport`）会自动转换为上述直链并归入对应学科；如果该实验已在库中会直接复用，不会重复导入，并直接使用已有离线副本。
-- 抽屉内的学科筛选胶囊：`全部内置 N` / `物理 56` / `化学 30` / `生物 8` / `数学 43` / `地球科学 19`（只显示已导入的学科）；「全部内置」下 PhET 链接按主学科分组，本机实验始终排在前面且不受学科筛选影响。**搜索同时匹配实验名称、学科和中文知识点别名**（例如输入“质壁分离”“主动运输”可以找到「膜转运」；输入“欧姆定律”“串联”可以找到对应电路实验），并可与学科筛选叠加。
+- 抽屉内的学科筛选胶囊：`全部内置 N` / `物理 56` / `化学 30` / `生物 8` / `数学 43` / `地球科学 19`（只显示已导入的学科）；「全部内置」下 PhET 链接按主学科分组，本机实验始终排在前面且不受学科筛选影响。**搜索同时匹配实验名称、学科和中文知识点别名**（例如输入“质壁分离”“主动运输”或教材章节名“物质的跨膜运输方式”可以找到「膜转运」；输入“欧姆定律”“串联”可以找到对应电路实验），并可与学科筛选叠加。
 - **生物**学科的内置链接（8 个）：光的混合、密度、分子极性、PH值、基因表达基础、**膜转运**、神经元、自然选择。
 - 在线模拟运行在沙箱 `iframe` 中：可执行脚本、可正常交互，但读不到 LabFloat 的页面与数据，也没有 Node 权限；弹窗/外部链接交给系统浏览器，下载与摄像头等权限默认拒绝。
 - **首次联网打开后自动缓存离线副本**：顶部提示条会说明；断网且尚未缓存时会显示错误卡片，可点击「重新加载」重试。某个网站禁止嵌入时页面会空白，可点击「⋯ → 在默认浏览器打开」查看。
@@ -194,25 +199,27 @@ V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更�
 - **签名**：未签名，其他电脑首次运行可能弹 SmartScreen。
 - **暂未包含**：实验缩略图、实验自定义排序、多标签同时运行多个实验、自动更新、非中文界面、完整教材章节树（当前为学科 + 知识点别名搜索）。
 
-## 六、验证记录（v1.3.0）
+## 六、验证记录（v1.3.1）
 
 > 测试环境：Windows 11 25H2，1920×1080 @100%，Node 22，测试机安装 `E:\WPS Office\12.1.0.30321`，可联网访问 `phet.colorado.edu`。
+> v1.3.1 改动范围：仅 PhET 知识别名数据（`scripts/phet-keywords.js`、`assets/phet-sims.json`）、版本号与文档/打包产物；界面、窗口与加载逻辑未改。
 
 | 测试 | 结果 | 说明 |
 | --- | --- | --- |
-| 单元测试 `test/unit.js` | **23/23** | V1.2 的 21 项 + **双屏映射 `mapRectToWA`（相对位置保持、目标屏等比适配、完全落在工作区）** + **PhET 知识点关键词覆盖校验（含「质壁分离 → 膜转运」等别名）** |
+| 单元测试 `test/unit.js` | **23/23** | V1.3.1 复跑通过；含 **PhET 知识点关键词覆盖校验（「质壁分离 → 膜转运」等别名）** |
 | 功能回归 `test/functional.js` | **29/29** | 原有 29 条全部通过（首次强制选学科、生物/物理内置导入与补全、在线网址、labpack、贴边隐藏、持久化等） |
 | **V1.3 功能回归** `test/v13-features.js` | **10/10** | 图标态不加载 iframe、展开后加载；默认收起保活；省内存模式释放/重载；触控友好模式；位置锁定（主进程忽略拖拽缩放、点击仍可展开）；课堂清单/星标置顶 + `Alt+Shift+1` 注册 + 关键词搜索；整库备份导出/删库恢复；恶意备份入口穿越拒绝；相对资源导入提示一键转文件夹；零脚本错误 |
 | **Portable 开机自启回归** `test/autostart-portable.js` | **5/5** | 模拟 Portable 运行环境（`PORTABLE_EXECUTABLE_FILE` 指向 Portable exe）：开关开启、`--autostart` 重启仍开、旧版遗留 `autoStart=false` 自动修复、关闭删除启动项、关闭后不恢复 |
 | 真实系统鼠标交互 `test/os-interaction.js` | **16/16** | V1.3 最终打包版复跑通过：真实 Win32 鼠标偏心拖动悬浮球、单击展开/锚定、拖动面板、八向缩放、最小 560×380、工作区钳制、磁吸右边缘/左上角、贴边自动隐藏 3 项等全部通过。测试期间第三方托盘浮层（MiniHomePagePro / TrayRocketView）首次曾占用鼠标捕获导致拖动无效；关闭该弹层后复跑 16/16 |
-| 目录版打包冒烟 `test/packaged-smoke.js` | **通过** | 启动 `dist/win-unpacked/LabFloat.exe` v1.3.0：首次选学科→8 个内置链接、`resources/phet-sims.json`、示例实验加载、开机启动项注册/注销与清理、打包版导出实验包 |
-| 单文件 Portable 冒烟 `test/portable-smoke.js` | **通过** | 启动 `LabFloat-1.3.0-Portable.exe`，初始化数据目录并写入示例实验 |
+| 目录版打包冒烟 `test/packaged-smoke.js` | **通过** | 启动 `dist/win-unpacked/LabFloat.exe` v1.3.1：首次选学科→8 个内置链接、`resources/phet-sims.json`（含整句别名「物质的跨膜运输方式」）、示例实验加载、开机启动项注册/注销与清理、打包版导出实验包 |
+| 单文件 Portable 冒烟 `test/portable-smoke.js` | **通过** | 启动 `LabFloat-1.3.1-Portable.exe`，初始化数据目录并写入示例实验 |
 | **PhET 在线与离线实测** `test/phet-online-e2e.js` | **7/7** | 打包版 + 真实联网（phet.colorado.edu）：首启选生物→8 内置；膜转运在沙箱 iframe 内就绪（约 3.2 秒）；真实鼠标进入「协助扩散」（画面变化 72.2%）与点击「慢速」（二次变化 1.7%）；PhET 页面 URL 重写复用；**首次打开后自动保存 3,348,816 字节单文件离线副本 → 开启 session 离线网络模拟 → 重载后从 `lab://phet-membrane-transport/` 本地加载并可交互**；零脚本错误 |
 | **真实 WPS 放映 + PhET** `test/phet-wps-overlay.js` | **4/4** | V1.3 最终打包版复跑通过：WPS 放映前台首启选「生物」→8 个内置链接→「膜转运」真实加载并可交互（含首轮加载与缓存，约 20 秒）→ 切回 WPS 翻页（左侧页面哈希变化）→ PhET 面板保持置顶运行；提示条断言已兼容加载后显示的离线副本提示 |
 | 真实 WPS 演示放映 `test/wps-presentation-e2e.js` | **11/11** | V1.3 最终打包版在真实 WPS 放映中复跑 11 轮全部通过（置顶→展开→切无氧→小窗→收起→翻页→再展开→标准尺寸/拖动/缩放→面板打开时翻页→多轮状态保持）；测试用 PPT 副本未被修改 |
 | Edge PDF 阅读器实测 `test/pdf-edge-overlay.js` | **3/3** | V1.3 最终打包版复跑通过；测试前需将 Edge PDF 窗口**最大化**（脚本第三项点击 (160,400) 的 Edge 灰色边距以切回前台，若 Edge 是还原窗口会点到下层 WPS） |
 | WPS 文字 / WPS PDF 实测 | **受阻** | 测试机 WPS 文字、WPS PDF 组件打开任何文档均报「程序意外中断」；规范 DOCX（python-docx 生成）与标准 PDF 均复现，需修复后的 WPS 或学校电脑补测 |
 
+> V1.3.1 复跑：unit 23/23、functional 29/29、v13-features 10/10、packaged-smoke、portable-smoke 全部通过；并在打包版实测搜「物质的跨膜运输方式」唯一命中「膜转运」、旧别名「质壁分离」仍命中。WPS 演示 11/11、PhET 悬浮 WPS 4/4、Edge PDF 3/3、真实系统鼠标 16/16、PhET 联网与离线 7/7 为 v1.3.0 最终包已验证项（v1.3.1 仅改关键词数据与版本号，未触碰界面/窗口/加载逻辑）。  
 > V1.3.0 最终打包版已完成全部自动化与真机验证：unit 23/23、functional 29/29、v13-features 10/10、autostart-portable 5/5、packaged-smoke、portable-smoke、phet-online-e2e 7/7（含断网离线副本实测）、os-interaction 16/16、wps-presentation-e2e 11/11、phet-wps-overlay 4/4、pdf-edge-overlay 3/3，全部通过；另完成图标态与展开态内存实测（见「二、15」）。真机回归（OS/WPS/PDF）要求桌面未锁定、无全屏独占程序，且没有第三方托盘弹层占用鼠标捕获。  
 > V1.2.1 的 Portable 开机自启路径校验修复已保留并通过 5/5 回归；V1.2.0 的首次选学科、PhET 分学科内置与 WPS 11/11、Edge PDF 3/3、PhET+WPS 4/4 均已验证。  
 > PhET 验证期间如网络超时，应用会显示错误卡片并支持「重新加载」，脚本会通过真实重试按钮自动重试（最多 3 次）。

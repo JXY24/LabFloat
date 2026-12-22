@@ -1,0 +1,91 @@
+{
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "rate": "+6%",
+  "pitch": "+0Hz",
+  "clips": {
+    "n01": {
+      "text": "讲到一半，切出课件找实验。课堂，不该被打断。",
+      "duration": 5.217,
+      "file": "vo/n01.mp3",
+      "wav": "audio/vo_n01.wav"
+    },
+    "n02": {
+      "text": "LabFloat。把实验室，浮在课件上。",
+      "duration": 4.041,
+      "file": "vo/n02.mp3",
+      "wav": "audio/vo_n02.wav"
+    },
+    "n03": {
+      "text": "一颗悬浮球，常驻所有窗口之上。",
+      "duration": 3.465,
+      "file": "vo/n03.mp3",
+      "wav": "audio/vo_n03.wav"
+    },
+    "n04": {
+      "text": "点一下，展开。缩放、透明、贴边，都不挡板书。",
+      "duration": 5.457,
+      "file": "vo/n04.mp3",
+      "wav": "audio/vo_n04.wav"
+    },
+    "n05": {
+      "text": "先选你教的学科。",
+      "duration": 2.097,
+      "file": "vo/n05.mp3",
+      "wav": "audio/vo_n05.wav"
+    },
+    "n06": {
+      "text": "一百零六个 PhET 互动模拟，即刻就位。",
+      "duration": 4.161,
+      "file": "vo/n06.mp3",
+      "wav": "audio/vo_n06.wav"
+    },
+    "n07": {
+      "text": "搜「物质的跨膜运输方式」，膜转运虚拟实验台立刻出现。",
+      "duration": 5.289,
+      "file": "vo/n07.mp3",
+      "wav": "audio/vo_n07.wav"
+    },
+    "n08": {
+      "text": "打开一次，自动缓存。断网，也照常上课。",
+      "duration": 4.761,
+      "file": "vo/n08.mp3",
+      "wav": "audio/vo_n08.wav"
+    },
+    "n09": {
+      "text": "常用实验，一个快捷键直达。Alt 加 Shift 加一，切换。",
+      "duration": 5.697,
+      "file": "vo/n09.mp3",
+      "wav": "audio/vo_n09.wav"
+    },
+    "n10": {
+      "text": "低配电脑？收起就不占用，待机内存减半。",
+      "duration": 4.617,
+      "file": "vo/n10.mp3",
+      "wav": "audio/vo_n10.wav"
+    },
+    "n11": {
+      "text": "触控大屏，防误触。板书，更从容。",
+      "duration": 4.305,
+      "file": "vo/n11.mp3",
+      "wav": "audio/vo_n11.wav"
+    },
+    "n12": {
+      "text": "自己的实验，拖进来就能用。免安装，免管理员，每个窗口都能用。",
+      "duration": 6.393,
+      "file": "vo/n12.mp3",
+      "wav": "audio/vo_n12.wav"
+    },
+    "n13": {
+      "text": "LabFloat，开源免费。GitHub 搜索 LabFloat。",
+      "duration": 4.737,
+      "file": "vo/n13.mp3",
+      "wav": "audio/vo_n13.wav"
+    },
+    "n14": {
+      "text": "让每一页课件，都能长出实验。",
+      "duration": 3.081,
+      "file": "vo/n14.mp3",
+      "wav": "audio/vo_n14.wav"
+    }
+  }
+}

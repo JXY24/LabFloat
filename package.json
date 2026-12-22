@@ -1,7 +1,7 @@
 {
   "name": "labfloat",
   "productName": "LabFloat",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "LabFloat 实验浮窗 — 悬浮在 WPS、Word、PDF 之上的离线 HTML 虚拟实验室",
   "main": "src/main/main.js",
   "author": "LabFloat Contributors",

@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LabFloat 实验浮窗 · 品牌片 v3</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tone="dark">
+<div id="stage">
+  <canvas id="fx" width="960" height="540"></canvas>
+  <canvas id="fx2" width="1920" height="1080"></canvas>
+
+  <!-- =========================================================
+       A0 · COLD OPEN — the interrupted lesson
+       ========================================================= -->
+  <section class="act" id="a0">
+    <div class="a0-copy" id="a0A">
+      <div class="k-eyebrow" id="a0eye"><i class="dot blue"></i>THE CLASSROOM, INTERRUPTED</div>
+      <div class="a0-lines">
+        <div class="kl" id="a0l1">讲到一半，</div>
+        <div class="kl" id="a0l2">切出课件，</div>
+        <div class="kl grad-warm" id="a0l3">去找实验。</div>
+      </div>
+      <div class="a0-note" id="a0note">一次切换，打断的不只是演示。</div>
+    </div>
+
+    <div class="a0-copy2" id="a0B">
+      <div class="k-eyebrow" id="a0Beye"><i class="dot blue"></i>40 MINUTES · ONE LESSON</div>
+      <div class="a0-lines">
+        <div class="kl big" id="a0B1">课堂，</div>
+        <div class="kl big grad-ice" id="a0B2">不该被打断。</div>
+      </div>
+      <div class="a0-note" id="a0Bnote">把实验，留在讲台的这一页上。</div>
+    </div>
+
+    <div class="a0-stage" id="a0stage">
+      <div class="a0-ghost" id="a0ghost"></div>
+      <div class="a0-card" id="a0c1"><img src="../docs/screenshots/wps-01-slide1-baseline.png" alt=""><span><i></i>课件 · WPS 演示</span></div>
+      <div class="a0-card" id="a0c2"><img src="../docs/screenshots/ui-14-phet-membrane-home.png" alt=""><span><i></i>实验网页 · 浏览器</span></div>
+      <div class="a0-card" id="a0c3"><img src="../docs/screenshots/ui-03-library-drawer.png" alt=""><span><i></i>实验库 · 另一个窗口</span></div>
+      <div class="a0-alt" id="a0alt"><b>Alt</b><i>+</i><b>Tab</b><em>× 4</em></div>
+      <div class="a0-streak s1" id="a0s1"></div>
+      <div class="a0-streak s2" id="a0s2"></div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       A1 · BRAND + THE FLOATING ORB / PANEL
+       ========================================================= -->
+  <section class="act" id="a1">
+    <div class="a1-brand" id="a1brand">
+      <div class="a1-brandrow">
+        <div class="a1-bigicon" id="a1bigicon">
+          <div class="halo"></div>
+          <div class="orbit o1"></div>
+          <div class="orbit o2"></div>
+          <img src="../assets/icon.png" alt="">
+        </div>
+        <div class="a1-word" id="a1word"><span>Lab</span><b>Float</b></div>
+      </div>
+      <div class="a1-sub" id="a1sub">把实验室，<b>浮在课件上。</b></div>
+    </div>
+
+    <div class="a1-copy" id="a1copy">
+      <div class="k-eyebrow" id="a1eye"><i class="dot cyan"></i>ONE FLOATING ORB</div>
+      <div class="a1-h">
+        <span class="kh" id="a1h1">一颗悬浮球，</span>
+        <span class="kh" id="a1h2">悬在<b class="grad-cyan">所有窗口</b>之上。</span>
+      </div>
+      <div class="a1-chips" id="a1chips">
+        <span class="gpill blue" id="a1chip0">WPS 演示放映</span>
+        <span class="gpill sky" id="a1chip1">PDF 讲义</span>
+        <span class="gpill violet" id="a1chip2">任意置顶窗口</span>
+      </div>
+      <div class="a1-specs" id="a1specs">
+        <div class="specrow" id="a1sp1"><b>56<small>px</small></b><span>悬浮球 · 半透明可调 · 拖拽吸边</span></div>
+        <div class="specrow" id="a1sp2"><b>8<small>向</small></b><span>自由缩放 · 四档预设尺寸</span></div>
+        <div class="specrow" id="a1sp3"><b>贴边</b><span>自动隐藏 · 锁定位置防误触</span></div>
+      </div>
+    </div>
+
+    <div class="a1-world" id="a1world">
+      <div class="a1-wps" id="a1wps">
+        <img src="../docs/screenshots/wps-01-slide1-baseline.png" alt="">
+        <div class="screen-shade"></div>
+      </div>
+      <div class="a1-panelglow" id="a1pglow"></div>
+      <div class="a1-panel" id="a1panel">
+        <img src="../docs/screenshots/ui-02-panel-anaerobic.png" alt="">
+        <div class="sheen" id="a1sheen"></div>
+      </div>
+      <div class="a1-orb" id="a1orb">
+        <div class="glow"></div>
+        <div class="ringpulse" id="a1pulse"></div>
+        <div class="ringr r1" id="a1rr1"></div>
+        <div class="ringr r2" id="a1rr2"></div>
+        <img src="../assets/icon.png" alt="">
+        <div class="orb-tag" id="a1orbtag">56 px</div>
+      </div>
+      <div class="float-tag t1" id="a1t1"><i class="d"></i><b>960 × 640</b> 默认面板</div>
+      <div class="float-tag t2" id="a1t2"><i class="d cyan"></i><b>四档预设</b> 720 → 1440</div>
+      <div class="float-tag t3" id="a1t3"><i class="d amber"></i><b>八向缩放</b> 最小 560×380</div>
+      <div class="float-tag t4" id="a1t4"><i class="d violet"></i><b>25–70%</b> 球体透明</div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       A2 · PEARL STUDIO — subject / 106 / search / offline
+       ========================================================= -->
+  <section class="act light" id="a2">
+    <!-- Beat 1 : subject -->
+    <div class="a2-b1" id="a2b1">
+      <div class="b1-head">
+        <div class="k-eyebrow dark" id="a2eye1"><i class="dot blue"></i>STEP 01 · 先选学科</div>
+        <h2 class="big-h"><span class="khl" id="a2h1a">先选，</span><span class="khl grad-blue" id="a2h1b">你教的学科。</span></h2>
+      </div>
+      <p class="b1-p" id="a2p1">确认之后，对应学科的 PhET 互动模拟，自动进入你的实验库。</p>
+      <div class="subj-row" id="a2subj">
+        <div class="subj-card" id="sj0"><div class="s-orb" style="--c1:#2F6BFF;--c2:#7FB3FF">物</div><b>物理</b><em>56</em><span>个内置实验</span></div>
+        <div class="subj-card" id="sj1"><div class="s-orb" style="--c1:#E9762B;--c2:#FFB36B">化</div><b>化学</b><em>30</em><span>个内置实验</span></div>
+        <div class="subj-card" id="sj2"><div class="s-orb" style="--c1:#12A36B;--c2:#6EE7B7">生</div><b>生物</b><em>8</em><span>个内置实验</span></div>
+        <div class="subj-card" id="sj3"><div class="s-orb" style="--c1:#5B5BD6;--c2:#A5A0FF">数</div><b>数学</b><em>43</em><span>个内置实验</span></div>
+        <div class="subj-card" id="sj4"><div class="s-orb" style="--c1:#0E8C9E;--c2:#67E8F9">地</div><b>地球科学</b><em>19</em><span>个内置实验</span></div>
+      </div>
+    </div>
+
+    <!-- Beat 2 : 106 -->
+    <div class="a2-b2" id="a2b2">
+      <div class="b2-left">
+        <div class="k-eyebrow dark" id="a2eye2"><i class="dot blue"></i>PhET · 官方中文 HTML5</div>
+        <div class="num106 grad-blue" id="a2num">0</div>
+        <div class="numlabel"><b>个互动模拟</b><span>即刻就位</span></div>
+        <div class="minibars" id="a2mb">
+          <div><label>物理</label><i><em style="--w:100%;--c:#2F6BFF"></em></i><b>56</b></div>
+          <div><label>化学</label><i><em style="--w:54%;--c:#F08A3C"></em></i><b>30</b></div>
+          <div><label>生物</label><i><em style="--w:14%;--c:#19A974"></em></i><b>8</b></div>
+          <div><label>数学</label><i><em style="--w:77%;--c:#6366F1"></em></i><b>43</b></div>
+          <div><label>地球科学</label><i><em style="--w:34%;--c:#0EA5B7"></em></i><b>19</b></div>
+        </div>
+      </div>
+      <div class="a2-window" id="a2win">
+        <div class="win-glow"></div>
+        <img src="../docs/screenshots/ui-12-phet-biology-drawer.png" alt="">
+        <div class="sheen"></div>
+        <div class="win-chip" id="a2winchip"><i></i>生物 · 8 个内置链接</div>
+      </div>
+      <div class="dotstream" id="a2stream"></div>
+    </div>
+
+    <!-- Beat 3 : search -->
+    <div class="a2-b3" id="a2b3">
+      <div class="k-eyebrow dark center" id="a2eye3"><i class="dot blue"></i>用备课的语言搜索</div>
+      <div class="searchbar" id="a2search">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.8 15.8 4.6 4.6"/></svg>
+        <span class="ph" id="a2ph">搜索实验名称，或知识点</span>
+        <span class="typed" id="a2typed"></span><span class="caret" id="a2caret"></span>
+        <span class="alias" id="a2alias">别名 · 知识点</span>
+      </div>
+      <div class="result" id="a2res">
+        <div class="r-glow"></div>
+        <div class="r-orb">生</div>
+        <div class="r-txt"><b>膜转运虚拟实验台</b><span>PhET 虚拟实验台 · 生物 · 离线可用</span></div>
+        <div class="r-go">打开 <i>→</i></div>
+      </div>
+    </div>
+
+    <!-- Beat 4 : PhET interaction + offline -->
+    <div class="a2-b4" id="a2b4">
+      <div class="b4-copy" id="a2b4copy">
+        <div class="k-eyebrow dark" id="a2b4eye"><i class="dot teal"></i>OFFLINE FIRST</div>
+        <h2 class="big-h"><span class="kh2" id="a2b4h1">打开一次，</span><span class="kh2" id="a2b4h2"><b class="grad-teal">断网也能用。</b></span></h2>
+        <p class="big-p" id="a2b4p">首次加载后自动保存离线副本；教室网络不稳，也不影响下一节课。</p>
+        <div class="cache-pill" id="a2cache"><i class="check">✓</i><div><b>已缓存到本机</b><span>约 3.3 MB · 断网也可打开</span></div></div>
+      </div>
+      <div class="phet-stage" id="a2phet">
+        <div class="phet-glow"></div>
+        <div class="phet-frame" id="a2phetframe">
+          <img id="a2piA" src="../docs/screenshots/ui-14-phet-membrane-home.png" alt="">
+          <img id="a2piB" src="../docs/screenshots/ui-15-phet-assist-screen.png" alt="">
+          <img id="a2piC" src="../docs/screenshots/ui-16-phet-slow-mode.png" alt="">
+          <img id="a2piD" src="../docs/screenshots/ui-19-phet-offline-cached.png" alt="">
+          <div class="clickring cr1" id="a2rip1"></div>
+          <div class="clickring cr2" id="a2rip2"></div>
+        </div>
+        <div class="phet-tag" id="a2ptag"><i class="d"></i>PhET 膜转运 · 协助扩散 → 慢速</div>
+        <div class="phet-tag offline" id="a2poff"><i class="d teal"></i>已缓存 · 断网可用</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       A3 · NEON SPEED — shortcut / low-spec / touch
+       ========================================================= -->
+  <section class="act dark" id="a3">
+    <div class="gridfloor" id="a3grid"></div>
+
+    <!-- Beat 1 : short keys -->
+    <div class="a3-b1" id="a3b1">
+      <div class="copy">
+        <div class="k-eyebrow" id="a3eye1"><i class="dot cyan"></i>STEP 03 · 课堂效率</div>
+        <h2 class="big-h"><span class="kh2" id="a3h1a">常用实验，</span><span class="kh2 grad-neon" id="a3h1b">一键直达。</span></h2>
+        <p class="big-p" id="a3p1">星标加入课堂清单，最多 9 个。无论焦点在哪，一个快捷键就能切换并展开。</p>
+      </div>
+      <div class="keys3d" id="a3keys">
+        <div class="k3" id="k3a"><span>Alt</span></div>
+        <div class="plus3" id="k3p1">+</div>
+        <div class="k3 wide" id="k3b"><span>Shift</span></div>
+        <div class="plus3" id="k3p2">+</div>
+        <div class="k3 num" id="k3c"><span>1</span><i class="kglow"></i></div>
+      </div>
+      <div class="a3-win b1win" id="a3win1"><img src="../docs/screenshots/ui-17-class-list-favorites.png" alt=""><div class="sheen"></div></div>
+    </div>
+
+    <!-- Beat 2 : low spec -->
+    <div class="a3-b2" id="a3b2">
+      <div class="copy">
+        <div class="k-eyebrow" id="a3eye2"><i class="dot lime"></i>LOW SPEC, NO PROBLEM</div>
+        <div class="pctbig grad-neon" id="a3pct">−0<small>%</small></div>
+        <div class="pctsub"><b>待机工作集</b><span>图标收起态 · 本机实测</span></div>
+        <div class="cmp" id="a3cmp">
+          <div class="cmp-row"><label>V1.2.1</label><div class="track"><i id="a3barOld"></i></div><span><b>722</b> MB · 7 进程</span></div>
+          <div class="cmp-row new"><label>V1.3.0</label><div class="track"><i id="a3barNew"></i></div><span><b>336</b> MB · 4 进程</span></div>
+        </div>
+        <div class="tiny" id="a3tiny">图标态不加载实验 · 省内存模式收起即释放 · 展开 PhET 时内存会上升</div>
+      </div>
+      <div class="a3-win b2win" id="a3win2"><img src="../docs/screenshots/ui-04-more-menu.png" alt=""><div class="hlbox" id="a3hl1"></div><div class="sheen"></div></div>
+    </div>
+
+    <!-- Beat 3 : touch & lock -->
+    <div class="a3-b3" id="a3b3">
+      <div class="copy">
+        <div class="k-eyebrow" id="a3eye3"><i class="dot amber"></i>TOUCH READY</div>
+        <h2 class="big-h"><span class="kh2" id="a3h3a">板书不误触，</span><span class="kh2 grad-warm" id="a3h3b">指尖更从容。</span></h2>
+        <p class="big-p" id="a3p3">触控友好模式放大按钮与开关；锁定位置后忽略拖动缩放，单击展开照常。</p>
+        <div class="toggles" id="a3toggles">
+          <div class="tg" id="a3tg1">
+            <div><b>触控友好模式</b><span>大按钮 · 好点按</span></div>
+            <i class="switch"><em></em></i>
+          </div>
+          <div class="tg" id="a3tg2">
+            <div><b>位置锁定</b><span>板书防误拖</span></div>
+            <i class="switch"><em></em></i>
+          </div>
+        </div>
+      </div>
+      <div class="a3-win b3win" id="a3win3"><img src="../docs/screenshots/ui-04-more-menu.png" alt=""><div class="hlbox" id="a3hl2"></div><div class="hlbox" id="a3hl3"></div><div class="sheen"></div></div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       A4 · SUNRISE — bring your own lab / everywhere
+       ========================================================= -->
+  <section class="act light" id="a4">
+    <div class="a4-copy" id="a4copy">
+      <div class="k-eyebrow dark" id="a4eye"><i class="dot blue"></i>STEP 04 · 你的实验</div>
+      <h2 class="big-h"><span class="kh2" id="a4h1">自己的实验，</span><span class="kh2" id="a4h2"><b class="grad-blue">拖进来就能用。</b></span></h2>
+      <p class="big-p" id="a4p">HTML、文件夹、ZIP 或实验包，拖进面板即可导入；自动校验，不改动原文件。</p>
+      <div class="feats" id="a4feats">
+        <span class="featpill" id="a4f1"><i>✓</i>免安装</span>
+        <span class="featpill" id="a4f2"><i>✓</i>免管理员</span>
+        <span class="featpill" id="a4f3"><i>✓</i>任意窗口</span>
+        <span class="featpill" id="a4f4"><i>✓</i>离线可用</span>
+      </div>
+      <div class="a4-meta" id="a4meta">整库备份 .labbackup · 换一台电脑，一键合并恢复</div>
+    </div>
+
+    <div class="a4-stage" id="a4stage">
+      <div class="a4-glow"></div>
+      <div class="a4-screen" id="a4screen">
+        <img src="../docs/screenshots/wps-07-phet-over-wps-slideshow.png" alt="">
+        <div class="sheen" id="a4sheen"></div>
+        <div class="a4-flash" id="a4flash"></div>
+      </div>
+      <div class="filechip fc1" id="a4fc1"><div class="fic">HTML</div><b>HTML</b><span>.html 单文件</span></div>
+      <div class="filechip fc2" id="a4fc2"><div class="fic">DIR</div><b>文件夹</b><span>含相对资源</span></div>
+      <div class="filechip fc3" id="a4fc3"><div class="fic">ZIP</div><b>ZIP</b><span>压缩实验</span></div>
+      <div class="filechip fc4" id="a4fc4"><div class="fic">LAB</div><b>.labpack</b><span>实验包</span></div>
+      <div class="imptag" id="a4imptag"><i>✓</i>已导入 · 保存到本机</div>
+      <div class="winpills" id="a4pills">
+        <span id="a4w0">WPS 演示放映</span><span id="a4w1">Edge PDF</span><span id="a4w2">任意置顶窗口</span><span id="a4w3">触控大屏</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       A5 · COSMIC FINALE
+       ========================================================= -->
+  <section class="act" id="a5">
+    <div class="a5-aura" id="a5aura"></div>
+    <div class="a5-cards" id="a5cards">
+      <div class="fan f1" id="fan1"><img src="../docs/screenshots/ui-12-phet-biology-drawer.png" alt=""></div>
+      <div class="fan f2" id="fan2"><img src="../docs/screenshots/wps-07-phet-over-wps-slideshow.png" alt=""></div>
+      <div class="fan f3" id="fan3"><img src="../docs/screenshots/ui-02-panel-anaerobic.png" alt=""></div>
+      <div class="fan f4" id="fan4"><img src="../docs/screenshots/ui-17-class-list-favorites.png" alt=""></div>
+    </div>
+    <div class="a5-veil"></div>
+    <div class="a5-rings">
+      <div class="rr" id="a5r1"></div>
+      <div class="rr" id="a5r2"></div>
+      <div class="rr" id="a5r3"></div>
+    </div>
+
+    <div class="a5-main" id="a5main">
+      <div class="a5-lock" id="a5lock">
+        <div class="a5-icon" id="a5icon">
+          <div class="r1"></div><div class="r2"></div>
+          <img src="../assets/icon.png" alt="">
+        </div>
+        <div class="a5-word" id="a5word"><span>Lab</span><b>Float</b></div>
+        <div class="a5-cn" id="a5cn">实验浮窗</div>
+      </div>
+
+      <div class="a5-sub" id="a5sub">把实验室，浮在课件上。</div>
+
+      <div class="a5-urlrow" id="a5urlrow">
+        <div class="a5-url" id="a5url">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.77-.24.77-.54v-1.9c-3.12.68-3.78-1.5-3.78-1.5-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.73.39-1.22.71-1.5-2.49-.28-5.11-1.25-5.11-5.55 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.15a10.7 10.7 0 0 1 5.6 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.31-2.63 5.26-5.13 5.54.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.78.54A11.2 11.2 0 0 0 12 .8Z"/></svg>
+          github.com/JXY24/LabFloat
+        </div>
+        <div class="a5-badges" id="a5badges">
+          <span id="a5bd0">MIT 开源免费</span>
+          <span id="a5bd1">v1.3.0 · Windows x64</span>
+          <span id="a5bd2">106 个 PhET 模拟</span>
+        </div>
+      </div>
+
+      <div class="a5-tag" id="a5tag">
+        <span class="tl"><span class="tli" id="a5t1">让每一页课件，</span></span>
+        <span class="tl"><span class="tli grad-ice" id="a5t2">都能长出实验。</span></span>
+      </div>
+    </div>
+
+    <div class="a5-qr" id="a5qr">
+      <img src="assets/repo-qr.png" alt="">
+      <span>扫码查看 GitHub 仓库</span>
+    </div>
+    <div class="a5-foot" id="a5foot"><span>github.com/JXY24/LabFloat</span><i></i><span>MIT License</span><i></i><span>v1.3.0</span></div>
+    <div class="a5-credit" id="a5credit">PhET © University of Colorado Boulder · CC BY-NC 4.0</div>
+  </section>
+
+  <!-- =========================================================
+       OVERLAYS
+       ========================================================= -->
+  <div id="flash"></div>
+  <div id="streak"></div>
+  <div id="grain"></div>
+  <div id="chrome">
+    <div class="ch-left"><i class="ch-mark"></i><b>LabFloat</b></div>
+    <div class="ch-right"><span id="chNo">01</span><i></i><span id="chName">被切碎的课堂</span></div>
+    <div class="ch-foot" id="chFoot">实机画面 · v1.3.0 · Windows x64</div>
+  </div>
+  <div id="subsWrap"><div id="subs"></div></div>
+  <div id="blackout"></div>
+</div>
+
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
