@@ -57,8 +57,8 @@
     { base: '#060b18', cols: ['#2563eb', '#06b6d4', '#4f46e5', '#0e7490'], dark: true },
     { base: '#eef3fb', cols: ['#ffffff', '#cfe0ff', '#d8f3ee', '#f6f1ff'], dark: false },
     { base: '#061019', cols: ['#0e7490', '#2563eb', '#4f46e5', '#0b3b5e'], dark: true },
-    { base: '#06090f', cols: ['#0ea5a5', '#22d3a7', '#4338ca', '#134e4a'], dark: true },
-    { base: '#070a1c', cols: ['#6d28d9', '#2563eb', '#db2777', '#1e1b4b'], dark: true }
+    { base: '#06090f', cols: ['#0ea5a5', '#22d3a7', '#3b82f6', '#134e4a'], dark: true },
+    { base: '#070a1c', cols: ['#4f46e5', '#2563eb', '#0ea5e9', '#1e1b4b'], dark: true }
   ];
 
   function palAt(t) {
@@ -132,6 +132,7 @@
   }
 
   var BURSTS = [
+    { t: 4.78, x: 540, y: 1060, n: 26, dur: 0.6, sp: 270, size: 2.8, ring: true, cols: [[255, 255, 255], [150, 200, 255], [127, 179, 255]] },
     { t: 5.98, x: 540, y: 860, n: 66, dur: 1.05, sp: 580, size: 4.2, ring: true, cols: [[255, 255, 255], [150, 200, 255], [170, 150, 255]] },
     { t: 12.30, x: 900, y: 668, n: 18, dur: 0.60, sp: 210, size: 2.6, ring: true, cols: [[170, 225, 255], [255, 255, 255]] },
     { t: 18.12, x: 540, y: 800, n: 58, dur: 1.00, sp: 540, size: 4.0, ring: true, cols: [[255, 255, 255], [190, 220, 255], [120, 200, 255]] },
@@ -144,11 +145,9 @@
     { t: 38.58, x: 540, y: 780, n: 44, dur: 0.90, sp: 460, size: 3.6, ring: false, cols: [[255, 255, 255], [170, 230, 255]] },
     { t: 40.10, x: 860, y: 540, n: 26, dur: 0.80, sp: 300, size: 3.0, ring: true, cols: [[255, 255, 255], [110, 240, 200]] },
     { t: 44.90, x: 540, y: 620, n: 34, dur: 0.85, sp: 380, size: 3.2, ring: true, cols: [[255, 255, 255], [180, 255, 180], [110, 235, 255]] },
-    { t: 48.87, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 49.09, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 49.31, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 49.53, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 52.12, x: 540, y: 820, n: 72, dur: 1.12, sp: 600, size: 4.4, ring: true, cols: [[255, 255, 255], [200, 220, 255], [180, 160, 255]] },
+    { t: 49.72, x: 126, y: 752, n: 18, dur: 0.5, sp: 190, size: 2.4, ring: true, cols: [[160, 240, 255], [255, 255, 255], [110, 235, 190]] },
+    { t: 50.08, x: 540, y: 1220, n: 22, dur: 0.55, sp: 210, size: 2.6, ring: true, cols: [[160, 240, 255], [255, 255, 255], [110, 235, 190]] },
+    { t: 52.12, x: 540, y: 820, n: 72, dur: 1.12, sp: 600, size: 4.4, ring: true, cols: [[255, 255, 255], [200, 220, 255], [150, 180, 255]] },
     { t: 52.74, x: 540, y: 922, n: 20, dur: 0.6, sp: 220, size: 2.8, ring: false, cols: [[255, 255, 255], [190, 230, 255]] }
   ];
 
@@ -259,6 +258,32 @@
      S0 — 被切碎的课堂 (0.0 – 6.6)
      ===================================================================== */
   var s0 = $('#s0');
+  var S0_CARDS = [
+    { el: $('#cw1'), x: 64, y: 820, w: 504, h: 314, rot: -6, inAt: 0.40, hot: [2.05, 2.58], z: 2 },
+    { el: $('#cw2'), x: 532, y: 870, w: 468, h: 292, rot: 4.5, inAt: 0.62, hot: [2.72, 3.16], z: 3 },
+    { el: $('#cw3'), x: 132, y: 1074, w: 504, h: 314, rot: 2.5, inAt: 0.86, hot: [], z: 4 },
+    { el: $('#cw4'), x: 602, y: 1148, w: 390, h: 224, rot: -3.5, inAt: 1.08, hot: [3.28, 3.78], z: 5 }
+  ];
+  var s0Ptr = $('#s0ptr'), s0Orb = $('#s0orb'), s0Ring = $('#s0ring');
+  var S0_ORB = { x: 540, y: 1060 };
+  var S0_PTS = [
+    { t: 0.55, x: 856, y: 1466 },
+    { t: 2.14, x: 334, y: 1008 },
+    { t: 2.80, x: 742, y: 1014 },
+    { t: 3.40, x: 800, y: 1212 }
+  ];
+  function s0PtrPos(t) {
+    var cur = { x: S0_PTS[0].x, y: S0_PTS[0].y };
+    for (var i = 0; i < S0_PTS.length; i++) {
+      var p = S0_PTS[i];
+      if (t >= p.t) { cur = p; continue; }
+      var a = p.t - 0.46;
+      if (t <= a) return cur;
+      var k = eio(seg(t, a, p.t));
+      return { x: lerp(cur.x, p.x, k), y: lerp(cur.y, p.y, k) };
+    }
+    return cur;
+  }
   function updateS0(t) {
     var o0 = seg(t, 0, 0.05) * (1 - seg(t, 6.2, 6.6));
     var zo = eo(seg(t, 5.7, 6.3));
@@ -268,9 +293,9 @@
     flt(s0, zo > 0 ? 'blur(' + (7 * zo).toFixed(2) + 'px)' : 'none');
 
     var bg = $('#s0bg');
-    op(bg, 0.55 * seg(t, 0, 0.5) * (1 - seg(t, 5.8, 6.25)));
+    op(bg, 0.4 * seg(t, 0, 0.5) * (1 - seg(t, 5.8, 6.25)));
     tf(bg, 'scale(' + (1.08 - 0.08 * eio(seg(t, 0, 6.6))).toFixed(4) + ') translate3d(0,' + (lerp(-16, 14, seg(t, 0, 6.6))).toFixed(1) + 'px,0)');
-    flt(bg, 'saturate(0.5) brightness(0.62) blur(2.6px)');
+    flt(bg, 'saturate(0.42) brightness(0.52) blur(3.4px)');
 
     var eye = $('#s0eye');
     op(eye, win(t, 0.34, 2.42, 0.28, 0.28));
@@ -298,34 +323,45 @@
       flt(hl, 'blur(' + (ho * 8 + (1 - hi) * 5).toFixed(2) + 'px)');
     }
 
-    /* Alt+Tab style rotating cards */
-    var cardsWrap = $('#s0cards');
-    op(cardsWrap, 1);
-    var cfade = seg(t, 0.42, 0.7) * (1 - seg(t, 5.2, 5.72));
-    var local = Math.max(0, (t - 0.42) / 0.7);
-    var cyc = Math.floor(local), frac = local - cyc;
-    var active = cyc % 3;
-    for (var c = 0; c < 3; c++) {
-      var el = $('#s0c' + (c + 1));
-      if (c === active) {
-        var en = eo(seg(frac, 0, 0.34));
-        var ex = seg(frac, 0.8, 1);
-        op(el, cfade * en * (1 - ex));
-        tf(el, 'perspective(1200px) translate3d(' + ((1 - en) * 38).toFixed(1) + 'px,' + ((1 - en) * 14).toFixed(1) + 'px,0) rotateY(' + ((1 - en) * -16 + ex * 12).toFixed(2) + 'deg) scale(' + (0.93 + 0.07 * en).toFixed(4) + ')');
-        el.style.zIndex = '3';
-      } else if (c === (active + 2) % 3 && cyc > 0) {
-        var ox = seg(frac, 0, 0.3);
-        op(el, cfade * (1 - ox) * 0.45);
-        tf(el, 'perspective(1200px) translate3d(-46px,' + (-14 - 8 * ox).toFixed(1) + 'px,0) rotateY(14deg) scale(' + (0.95 + 0.03 * ox).toFixed(4) + ')');
-        el.style.zIndex = '2';
-      } else {
-        op(el, 0);
-        el.style.zIndex = '1';
-      }
+    /* clutter windows pile up, then collapse into the orb */
+    for (var c = 0; c < S0_CARDS.length; c++) {
+      var cd = S0_CARDS[c], el = cd.el;
+      var kIn = clamp(spring(seg(t, cd.inAt, cd.inAt + 0.62)));
+      var fo = seg(t, cd.inAt, cd.inAt + 0.22);
+      var absStart = 4.78 + c * 0.055;
+      var ab = eio(seg(t, absStart, absStart + 0.36));
+      var dxo = S0_ORB.x - (cd.x + cd.w / 2);
+      var dyo = S0_ORB.y - (cd.y + cd.h / 2);
+      var tx = dxo * ab;
+      var ty = (1 - kIn) * 56 + dyo * ab;
+      var sc = (0.86 + 0.14 * kIn) * (1 - 0.88 * ab);
+      var rot = cd.rot + (1 - kIn) * -7 + ab * ((c % 2 ? 1 : -1) * 22);
+      op(el, fo * (1 - ab));
+      tf(el, 'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')');
+      flt(el, ab > 0 ? 'blur(' + (3 * ab).toFixed(2) + 'px)' : 'none');
+      el.style.zIndex = String(cd.z);
+      var hotNow = cd.hot.length && t >= cd.hot[0] && t <= cd.hot[1];
+      el.classList.toggle('is-hot', !!hotNow);
     }
-    var cl = $('#s0cl');
-    op(cl, win(t, 0.66, 5.1, 0.35, 0.32));
-    tf(cl, 'translate3d(0,' + (8 * (1 - eo(seg(t, 0.66, 1.1)))).toFixed(1) + 'px,0)');
+
+    var pp = s0PtrPos(t);
+    var press = 0;
+    for (var q = 1; q < S0_PTS.length; q++) {
+      var dtp = t - S0_PTS[q].t;
+      if (dtp >= 0 && dtp < 0.3) press = Math.max(press, Math.exp(-dtp * 15));
+    }
+    op(s0Ptr, seg(t, 0.48, 0.68) * (1 - seg(t, 4.48, 4.68)));
+    tf(s0Ptr, 'translate3d(' + (pp.x - 4).toFixed(1) + 'px,' + (pp.y - 2).toFixed(1) + 'px,0) scale(' + (1 - 0.13 * press).toFixed(3) + ')');
+
+    /* orb appears and clears the clutter */
+    var orbK = clamp(spring(seg(t, 4.45, 4.98)));
+    op(s0Orb, seg(t, 4.45, 4.62));
+    tf(s0Orb, 'translate3d(0,' + ((1 - orbK) * 30 + Math.sin(Math.max(0, t - 4.45) * 2.3) * 2.6).toFixed(1) + 'px,0) scale(' + (0.3 + 0.7 * orbK).toFixed(4) + ')');
+    var rk = seg(t, 4.75, 5.26);
+    if (rk > 0 && rk < 1) {
+      op(s0Ring, (1 - rk) * 0.9);
+      tf(s0Ring, 'scale(' + (1 + 2.5 * eo(rk)).toFixed(3) + ')');
+    } else op(s0Ring, 0);
   }
 
   /* =====================================================================
@@ -334,6 +370,7 @@
   var s1 = $('#s1');
   var s1Specs = [];
   for (var si = 0; si < 4; si++) s1Specs.push($('#sp' + (si + 1)));
+  var s1Bg1 = $('#s1bg1'), s1Bg2 = $('#s1bg2'), s1Bg3 = $('#s1bg3'), s1WinLabel = $('#s1winlabel');
   function updateS1(t) {
     var o = seg(t, 6.38, 6.62) * (1 - seg(t, 17.95, 18.24));
     var zo = eio(seg(t, 17.35, 18.1));
@@ -382,16 +419,31 @@
     op(s1foot, seg(t, 8.62, 8.95) * (1 - lfOut));
     tf(s1foot, 'translate3d(0,' + ((1 - eo(seg(t, 8.62, 9.05))) * 14).toFixed(1) + 'px,0)');
 
-    /* Beat 1b — orb over WPS */
+    /* Beat 1b — the orb stays still while windows swap behind it */
     var wps = $('#s1wps');
     var wIn = clamp(spring(seg(t, 9.55, 10.35)));
+    var clickDim = seg(t, 12.2, 12.38) * (1 - seg(t, 12.52, 12.8));
     op(wps, seg(t, 9.55, 9.85) * (1 - seg(t, 12.2, 12.52)));
     tf(wps, 'perspective(1500px) translate3d(0,' + ((1 - wIn) * 74 + Math.sin(t * 0.9) * 4).toFixed(1) + 'px,0) rotateX(' + ((1 - wIn) * 8 - 1.8 * Math.sin(t * 0.75)).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * wIn).toFixed(4) + ')');
+    flt(wps, 'brightness(' + (1 - 0.44 * clickDim).toFixed(3) + ')');
+
+    var b1out = seg(t, 10.66, 10.86);
+    op(s1Bg1, seg(t, 9.55, 9.85) * (1 - b1out));
+    tf(s1Bg1, 'translate3d(' + (-26 * b1out).toFixed(1) + 'px,0) scale(' + (1 + 0.015 * b1out).toFixed(4) + ')');
+    var b2in = seg(t, 10.62, 10.84), b2out = seg(t, 11.46, 11.68);
+    op(s1Bg2, b2in * (1 - b2out));
+    tf(s1Bg2, 'translate3d(' + ((1 - eo(b2in)) * 26 - 26 * b2out).toFixed(1) + 'px,0)');
+    var b3in = seg(t, 11.42, 11.64);
+    op(s1Bg3, b3in);
+    tf(s1Bg3, 'translate3d(' + ((1 - eo(b3in)) * 26).toFixed(1) + 'px,0)');
+    op(s1WinLabel, seg(t, 9.82, 10.02) * (1 - seg(t, 12.18, 12.36)) * seg(t, 10.1, 10.3));
+    setText(s1WinLabel, t < 10.68 ? 'WPS 演示' : (t < 11.48 ? 'PDF 课件' : '任意窗口'));
 
     var floatEl = $('#s1float');
     var fIn = clamp(spring(seg(t, 10.32, 10.86)));
+    var clickK = t > 12.2 ? Math.exp(-(t - 12.2) * 9) : 0;
     op(floatEl, seg(t, 10.32, 10.52) * (1 - seg(t, 12.52, 12.82)));
-    tf(floatEl, 'translate3d(0,' + ((1 - fIn) * 34 + Math.sin(t * 1.6) * 5).toFixed(1) + 'px,0) scale(' + (0.7 + 0.3 * fIn + 0.06 * Math.exp(-Math.max(0, t - 12.2) * 9) * (t > 12.2 ? 1 : 0)).toFixed(4) + ')');
+    tf(floatEl, 'translate3d(0,' + ((1 - fIn) * 34 + 4 * clickK).toFixed(1) + 'px,0) scale(' + (0.7 + 0.3 * fIn + 0.06 * clickK).toFixed(4) + ')');
     var fA = $('#s1ringA'), fB = $('#s1ringB');
     var ka = seg(t, 12.2, 12.72), kb = seg(t, 12.29, 12.81);
     op(fA, ka > 0 && ka < 1 ? (1 - ka) * 0.9 * (1 - seg(t, 12.52, 12.8)) : 0);
@@ -420,10 +472,16 @@
      S2 — 学科 / 106 / 搜索 (18.2 – 29.3, pearl light)
      ===================================================================== */
   var s2 = $('#s2');
-  var s2Subj = [];
-  for (var sj = 0; sj < 5; sj++) s2Subj.push($('#sj' + sj));
-  var s2Bars = $('#s2mb').querySelectorAll('em');
-  var s2BarsInit = false;
+  var s2Shell = $('#s2shell'), s2V1 = $('#s2v1'), s2V2 = $('#s2v2');
+  var s2Tabs = [];
+  (function () { var tt = document.querySelectorAll('#s2tabs .s2-tab'); for (var i = 0; i < tt.length; i++) s2Tabs.push(tt[i]); })();
+  var s2Rows1 = [], s2Rows2 = [];
+  (function () {
+    var r1 = document.querySelectorAll('#s2v1 .s2-srow'); for (var i = 0; i < r1.length; i++) s2Rows1.push(r1[i]);
+    var r2 = document.querySelectorAll('#s2v2 .s2-r2'); for (var j = 0; j < r2.length; j++) s2Rows2.push(r2[j]);
+  })();
+  var s2BioRow = $('#s2biorow'), s2BioGrid = $('#s2biogrid'), s2BioChips = [];
+  (function () { var cc = s2BioGrid.children; for (var i = 0; i < cc.length; i++) s2BioChips.push(cc[i]); })();
   var s2Num = $('#s2num'), s2Typed = $('#s2typed'), s2Caret = $('#s2caret'), s2Ph = $('#s2ph'), s2Alias = $('#s2alias');
   var s2Search = $('#s2search'), s2Res = $('#s2res');
   var s2H1a = $('#s2h1a'), s2H1b = $('#s2h1b');
@@ -437,7 +495,7 @@
     tf(s2, 'scale(' + (1 + 0.06 * zo).toFixed(4) + ')');
     flt(s2, zo > 0 ? 'blur(' + (6 * zo).toFixed(2) + 'px)' : 'none');
 
-    /* Beat 2a — subject */
+    /* Beat 2a / 2b — one fixed library shell (18.2 – 24.0) */
     var b1 = $('#s2b1');
     var b1o = eo(seg(t, 20.0, 20.36));
     op(b1, seg(t, 18.12, 18.3) * (1 - seg(t, 20.2, 20.38)));
@@ -449,43 +507,78 @@
     var k1a = eo(seg(t, 18.32, 18.98)), k1b = eo(seg(t, 18.5, 19.16));
     op(s2H1a, seg(t, 18.32, 18.5)); tf(s2H1a, 'translate3d(0,' + ((1 - k1a) * 90).toFixed(1) + 'px,0)');
     op(s2H1b, seg(t, 18.5, 18.68)); tf(s2H1b, 'translate3d(0,' + ((1 - k1b) * 90).toFixed(1) + 'px,0)');
+
+    /* shell stays put for both beats */
+    var shIn = clamp(spring(seg(t, 18.2, 18.92)));
+    var shOut = eio(seg(t, 23.86, 24.06));
+    op(s2Shell, seg(t, 18.2, 18.42) * (1 - shOut));
+    tf(s2Shell, 'translate3d(0,' + ((1 - shIn) * 62 - 26 * shOut).toFixed(1) + 'px,0) scale(' + (0.94 + 0.06 * shIn - 0.02 * shOut).toFixed(4) + ')');
+    flt(s2Shell, shOut > 0 ? 'blur(' + (4 * shOut).toFixed(2) + 'px)' : 'none');
+
+    var b2 = $('#s2b2');
+    op(b2, seg(t, 20.34, 20.52) * (1 - seg(t, 23.78, 23.96)));
+
     var sel = eo(seg(t, 19.32, 19.66));
-    for (var i = 0; i < 5; i++) {
-      var c = s2Subj[i], t0 = 18.5 + i * 0.065;
-      var kin = clamp(spring(seg(t, t0, t0 + 0.56)));
-      var isBio = (i === 2);
-      var sc = isBio ? (1 + 0.06 * sel) * (0.88 + 0.12 * kin) : (1 - 0.025 * sel) * (0.88 + 0.12 * kin);
-      op(s2Subj[i], seg(t, t0, t0 + 0.18) * (isBio ? 1 : 1 - 0.62 * sel));
-      tf(c, 'translate3d(0,' + ((1 - kin) * 64 - (isBio ? 16 * sel : 0) + Math.sin(t * 1.1 + i) * 2.2).toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ')');
-      if (isBio) c.style.boxShadow = '0 30px 70px rgba(18,163,107,0.36), 0 0 0 ' + (3 * sel).toFixed(2) + 'px rgba(18,163,107,0.86), 0 0 40px rgba(18,163,107,' + (0.35 * sel).toFixed(3) + '), inset 0 2px 0 rgba(255,255,255,0.9)';
-      else c.style.boxShadow = '0 26px 60px rgba(24,42,92,0.14), inset 0 2px 0 rgba(255,255,255,0.9)';
+    var activeSub = (t >= 19.3 && t < 20.2) ? 'biology' : 'all';
+    for (var ti = 0; ti < s2Tabs.length; ti++) {
+      var tab = s2Tabs[ti];
+      var on = tab.getAttribute('data-sub') === activeSub;
+      tab.classList.toggle('on', on);
+      var popT = activeSub === 'biology'
+        ? (t >= 19.3 ? Math.exp(-(t - 19.3) * 8) : 0)
+        : (t >= 20.2 ? Math.exp(-(t - 20.2) * 8) * 0.45 : 0);
+      tf(tab, 'scale(' + (1 + 0.06 * popT).toFixed(4) + ')');
     }
 
-    /* Beat 2b — 106 */
-    var b2 = $('#s2b2');
-    var b2o = eo(seg(t, 23.58, 23.96));
-    op(b2, seg(t, 20.2, 20.38) * (1 - seg(t, 23.78, 23.96)));
-    tf(b2, 'translate3d(0,' + (-72 * b2o).toFixed(1) + 'px,0)');
-    flt(b2, b2o > 0 ? 'blur(' + (6 * b2o).toFixed(2) + 'px)' : 'none');
+    /* view 1 — subject list + bio expansion (18.34 – 20.34) */
+    op(s2V1, seg(t, 18.34, 18.56) * (1 - seg(t, 20.04, 20.34)));
+    tf(s2V1, 'translate3d(0,' + (-14 * seg(t, 20.06, 20.34)).toFixed(1) + 'px,0)');
+    for (var i = 0; i < s2Rows1.length; i++) {
+      var r = s2Rows1[i];
+      var isBio = r.getAttribute('data-sub') === 'biology';
+      var rIn = clamp(spring(seg(t, 18.46 + i * 0.07, 18.46 + i * 0.07 + 0.56)));
+      var rfo = seg(t, 18.46 + i * 0.07, 18.46 + i * 0.07 + 0.2);
+      var dim = isBio ? 1 : 1 - 0.62 * sel;
+      op(r, rfo * dim);
+      tf(r, 'translate3d(0,' + ((1 - rIn) * 26).toFixed(1) + 'px,0)');
+      if (isBio) {
+        var rk = clamp(spring(seg(t, 19.3, 19.92)));
+        r.style.height = (84 + 56 * rk).toFixed(1) + 'px';
+        r.classList.toggle('is-sel', t >= 19.3 && t < 20.14);
+      } else {
+        r.style.height = '84px';
+        r.classList.remove('is-sel');
+      }
+    }
+    op(s2BioGrid, seg(t, 19.48, 19.78));
+    tf(s2BioGrid, 'translate3d(0,' + ((1 - eo(seg(t, 19.48, 19.86))) * 8).toFixed(1) + 'px,0)');
+    for (var bc = 0; bc < s2BioChips.length; bc++) {
+      var bch = s2BioChips[bc];
+      var bIn = clamp(spring(seg(t, 19.48 + bc * 0.045, 19.48 + bc * 0.045 + 0.44)));
+      op(bch, seg(t, 19.48 + bc * 0.045, 19.66 + bc * 0.045));
+      tf(bch, 'scale(' + (0.84 + 0.16 * bIn).toFixed(4) + ')');
+    }
+
+    /* view 2 — 106 counter + five subject rows (20.24 – 24.0) */
+    op(s2V2, seg(t, 20.24, 20.48));
     var e2 = $('#s2eye2');
-    op(e2, seg(t, 20.28, 20.56));
-    tf(e2, 'translate3d(0,' + (10 * (1 - eo(seg(t, 20.28, 20.78)))).toFixed(1) + 'px,0)');
-    var nk = eo(seg(t, 20.32, 21.62));
+    op(e2, seg(t, 20.36, 20.62));
+    tf(e2, 'translate3d(0,' + (10 * (1 - eo(seg(t, 20.36, 20.86)))).toFixed(1) + 'px,0)');
+    var nk = eo(seg(t, 20.38, 21.62));
     setText(s2Num, String(Math.round(106 * nk)));
-    op(s2Num, seg(t, 20.26, 20.46));
+    var numIn = eo(seg(t, 20.34, 20.98));
     var nDone = t > 21.62 ? Math.exp(-(t - 21.62) * 7) : 0;
-    tf(s2Num, 'translate3d(0,' + (30 * (1 - eo(seg(t, 20.26, 20.92))) - 10 * nDone).toFixed(1) + 'px,0) scale(' + (1 + 0.035 * nDone).toFixed(4) + ')');
+    tf(s2Num, 'translate3d(0,' + ((1 - numIn) * 34 - 4 * nDone).toFixed(1) + 'px,0) scale(' + ((0.9 + 0.1 * numIn) * (1 + 0.035 * nDone)).toFixed(4) + ')');
     var nl = $('#s2nl');
-    var nlk = clamp(spring(seg(t, 20.92, 21.45)));
-    op(nl, seg(t, 20.92, 21.12));
-    tf(nl, 'translate3d(0,' + ((1 - nlk) * 20).toFixed(1) + 'px,0)');
-    var mb = $('#s2mb');
-    op(mb, seg(t, 21.56, 21.76));
-    for (var b = 0; b < s2Bars.length; b++) {
-      var el = s2Bars[b];
-      var w = parseFloat(el.style.getPropertyValue('--w') || '50');
-      var bp = eo(seg(t, 21.64 + b * 0.09, 22.32 + b * 0.085));
-      el.style.width = (w * bp).toFixed(2) + '%';
+    var nlk = clamp(spring(seg(t, 20.5, 20.96)));
+    op(nl, seg(t, 20.5, 20.68));
+    tf(nl, 'translate3d(' + ((1 - nlk) * -18).toFixed(1) + 'px,0,0)');
+    for (var j = 0; j < s2Rows2.length; j++) {
+      var rr = s2Rows2[j];
+      var t0r = 20.62 + j * 0.08;
+      var k2 = clamp(spring(seg(t, t0r, t0r + 0.5)));
+      op(rr, seg(t, t0r, t0r + 0.18));
+      tf(rr, 'translate3d(0,' + ((1 - k2) * 24).toFixed(1) + 'px,0) scale(' + (0.96 + 0.04 * k2).toFixed(4) + ')');
     }
 
     /* Beat 2c — search */
@@ -641,12 +734,27 @@
   var s3 = $('#s3');
   var s3H1a = $('#s3h1a'), s3H1b = $('#s3h1b'), s3H2a = $('#s3h2a'), s3H3a = $('#s3h3a');
   var s3Pct = $('#s3pct'), barA = $('#barA'), barB = $('#barB');
-  var s3Files = [];
-  for (var fi = 0; fi < 4; fi++) s3Files.push($('#file' + (fi + 1)));
   var s3Chips = $('#s3chips').children;
-  var s3LibFlash = $('#s3libflash');
-  var s3FileStart = [38.3, 38.37, 38.44, 38.51];
-  var s3Fly = [39.05, 39.27, 39.49, 39.71];
+  var s3Lib = $('#s3lib'), s3Done = $('#s3done'), s3Types = $('#s3types');
+  var s3Drop = $('#s3drop'), s3Cur = $('#s3cur'), s3Dropzone = $('#s3dropzone'), s3LibRow = $('#s3librow'), s3LibCount = $('#s3libcount');
+  var S3_PTS = [
+    { t: 48.00, x: 902, y: 1238 },
+    { t: 48.22, x: 842, y: 1104 },
+    { t: 49.46, x: 262, y: 800 },
+    { t: 49.70, x: 276, y: 816 }
+  ];
+  function s3CurPos(rt) {
+    var cur = { x: S3_PTS[0].x, y: S3_PTS[0].y };
+    for (var i = 0; i < S3_PTS.length; i++) {
+      var p = S3_PTS[i];
+      if (rt >= p.t) { cur = p; continue; }
+      var a = p.t - 0.38;
+      if (rt <= a) return cur;
+      var k = eio(seg(rt, a, p.t));
+      return { x: lerp(cur.x, p.x, k), y: lerp(cur.y, p.y, k) };
+    }
+    return cur;
+  }
 
   function updateS3(t) {
     var o = seg(t, 29.1, 29.34) * (1 - seg(t, 42.45, 42.78));
@@ -709,52 +817,59 @@
     op(tiny, seg(t, 35.9, 36.2));
     tf(tiny, 'translate3d(0,' + ((1 - eo(seg(t, 35.9, 36.4))) * 12).toFixed(1) + 'px,0)');
 
-    /* Beat 3c — import */
+    /* Beat 3c — import (real time = oldT + SH) */
+    var rt = t + SH;
     var b3 = $('#s3b3');
-    var b3o = eo(seg(t, 42.2, 42.62));
-    op(b3, seg(t, 37.62, 37.8) * (1 - seg(t, 42.42, 42.66)));
-    tf(b3, 'translate3d(0,' + (-60 * b3o).toFixed(1) + 'px,0)');
+    var b3o = eo(seg(rt, 51.72, 52.12));
+    op(b3, seg(rt, 47.02, 47.2) * (1 - seg(rt, 51.84, 52.08)));
+    tf(b3, 'translate3d(0,' + (-56 * b3o).toFixed(1) + 'px,0)');
     flt(b3, b3o > 0 ? 'blur(' + (6 * b3o).toFixed(2) + 'px)' : 'none');
     var e3 = $('#s3eye3');
-    op(e3, seg(t, 37.7, 37.98));
-    tf(e3, 'translate3d(0,' + (10 * (1 - eo(seg(t, 37.7, 38.2)))).toFixed(1) + 'px,0)');
-    var k3 = eo(seg(t, 37.76, 38.42));
-    op(s3H3a, seg(t, 37.76, 37.94)); tf(s3H3a, 'translate3d(0,' + ((1 - k3) * 96).toFixed(1) + 'px,0)');
+    op(e3, seg(rt, 47.08, 47.36));
+    tf(e3, 'translate3d(0,' + (10 * (1 - eo(seg(rt, 47.08, 47.58)))).toFixed(1) + 'px,0)');
+    var k3 = eo(seg(rt, 47.16, 47.82));
+    op(s3H3a, seg(rt, 47.16, 47.34)); tf(s3H3a, 'translate3d(0,' + ((1 - k3) * 96).toFixed(1) + 'px,0)');
 
     for (var c = 0; c < s3Chips.length; c++) {
-      var tc = 38.2 + c * 0.09;
-      var kc = clamp(spring(seg(t, tc, tc + 0.5)));
-      op(s3Chips[c], seg(t, tc, tc + 0.18));
+      var tc = 47.56 + c * 0.075;
+      var kc = clamp(spring(seg(rt, tc, tc + 0.5)));
+      op(s3Chips[c], seg(rt, tc, tc + 0.18));
       tf(s3Chips[c], 'translate3d(0,' + ((1 - kc) * 22).toFixed(1) + 'px,0) scale(' + (0.84 + 0.16 * kc).toFixed(4) + ')');
     }
-    var lib = $('#s3lib');
-    var lk = clamp(spring(seg(t, 37.74, 38.52)));
-    op(lib, seg(t, 37.74, 37.92));
-    tf(lib, 'perspective(1600px) translate3d(0,' + ((1 - lk) * 60 + Math.sin(t * 0.8) * 3).toFixed(1) + 'px,0) rotateY(' + ((1 - lk) * -6).toFixed(2) + 'deg)');
 
-    var flashA = 0;
-    for (var f = 0; f < 4; f++) {
-      var el = s3Files[f];
-      var tp = s3FileStart[f], tfly = s3Fly[f];
-      var kp = clamp(spring(seg(t, tp, tp + 0.52)));
-      var fo = seg(t, tp, tp + 0.18);
-      var kf = eio(seg(t, tfly, tfly + 0.42));
-      var dx = 540 - (78 + f * 234 + 111);
-      var dy = 840 - (1216 + 69);
-      var tx = dx * kf;
-      var ty = dy * kf - Math.sin(Math.PI * kf) * 130;
-      var sc = 1 - 0.58 * kf;
-      var rot = ((f % 2 ? 1 : -1) * 7 * kf);
-      var flyScale = 1 + 0.1 * Math.sin(Math.PI * kf);
-      op(el, fo * (1 - seg(t, tfly + 0.34, tfly + 0.44)));
-      tf(el, 'translate3d(' + ((1 - kp) * 0 + tx).toFixed(1) + 'px,' + ((1 - kp) * 46 + ty - 0).toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg) scale(' + ((0.82 + 0.18 * kp) * sc * flyScale).toFixed(4) + ')');
-      if (t >= tfly + 0.42) flashA += Math.exp(-(t - (tfly + 0.42)) * 7);
-    }
-    op(s3LibFlash, clamp(flashA * 0.72, 0, 0.95));
-    var done = $('#s3done');
-    var dk = clamp(spring(seg(t, 39.78, 40.28)));
-    op(done, seg(t, 39.78, 39.96) * (1 - seg(t, 42.05, 42.35)));
-    tf(done, 'translate3d(0,' + ((1 - dk) * 26).toFixed(1) + 'px,0) scale(' + (0.84 + 0.16 * dk).toFixed(4) + ')');
+    var lk = clamp(spring(seg(rt, 47.14, 47.92)));
+    op(s3Lib, seg(rt, 47.14, 47.32));
+    tf(s3Lib, 'perspective(1600px) translate3d(0,' + ((1 - lk) * 60).toFixed(1) + 'px,0) rotateY(' + ((1 - lk) * -6).toFixed(2) + 'deg)');
+    var growK = eo(seg(rt, 49.52, 50.02));
+    s3Lib.style.height = (500 + 106 * growK).toFixed(1) + 'px';
+
+    op(s3Types, seg(rt, 47.74, 48.0) * (1 - seg(rt, 52.02, 52.18)));
+    tf(s3Types, 'translate3d(0,' + ((1 - eo(seg(rt, 47.74, 48.18))) * 12).toFixed(1) + 'px,0)');
+
+    var cardIn = clamp(spring(seg(rt, 47.95, 48.32)));
+    var dragK = eio(seg(rt, 48.38, 49.46));
+    var dropK = eio(seg(rt, 49.52, 49.74));
+    op(s3Drop, seg(rt, 47.94, 48.12) * (1 - seg(rt, 49.62, 49.78)));
+    tf(s3Drop, 'translate3d(' + (-588 * dragK).toFixed(1) + 'px,' + ((1 - cardIn) * 34 - 292 * dragK).toFixed(1) + 'px,0) rotate(' + (2.2 * dragK).toFixed(2) + 'deg) scale(' + ((0.86 + 0.14 * cardIn) * (1 - 0.86 * dropK)).toFixed(4) + ')');
+
+    var dz = seg(rt, 48.42, 48.68) * (1 - seg(rt, 49.56, 49.82));
+    op(s3Dropzone, dz);
+    tf(s3Dropzone, 'scale(' + (0.97 + 0.03 * eo(seg(rt, 48.42, 48.76))).toFixed(4) + ')');
+    if (dz > 0.01) s3Dropzone.style.boxShadow = 'inset 0 0 34px rgba(110,235,190,0.16), 0 0 ' + (20 + 10 * Math.sin(rt * 8)).toFixed(1) + 'px rgba(110,235,190,0.18)';
+
+    var rowK = clamp(spring(seg(rt, 49.58, 50.02)));
+    op(s3LibRow, seg(rt, 49.58, 49.74));
+    tf(s3LibRow, 'translate3d(0,' + ((1 - rowK) * 14).toFixed(1) + 'px,0) scale(' + (0.94 + 0.06 * rowK).toFixed(4) + ')');
+    op(s3LibCount, seg(rt, 50.16, 50.36));
+
+    var dk = clamp(spring(seg(rt, 50.02, 50.52)));
+    op(s3Done, seg(rt, 50.02, 50.2) * (1 - seg(rt, 51.92, 52.16)));
+    tf(s3Done, 'translate3d(0,' + ((1 - dk) * 26).toFixed(1) + 'px,0) scale(' + (0.84 + 0.16 * dk).toFixed(4) + ')');
+
+    var cp = s3CurPos(rt);
+    var press3 = rt >= 48.22 && rt < 48.5 ? Math.exp(-(rt - 48.22) * 16) : 0;
+    op(s3Cur, seg(rt, 47.98, 48.1) * (1 - seg(rt, 49.74, 49.94)));
+    tf(s3Cur, 'translate3d(' + (cp.x - 4).toFixed(1) + 'px,' + (cp.y - 2).toFixed(1) + 'px,0) scale(' + (1 - 0.13 * press3).toFixed(3) + ')');
   }
 
   /* =====================================================================
@@ -762,50 +877,62 @@
      ===================================================================== */
   var s4 = $('#s4');
   var s4T1 = $('#s4t1'), s4T2 = $('#s4t2');
-  var s4Cards = $('#s4cards'), s4Icon = $('#s4icon'), s4Name = $('#s4name'), s4Sub = $('#s4sub');
+  var s4Cards = $('#s4cards'), s4Fans = [], s4Icon = $('#s4iconbox'), s4Name = $('#s4name'), s4Sub = $('#s4sub');
   var s4Cta = $('#s4cta'), s4Meta = $('#s4meta'), s4Tag = $('#s4tag'), s4Foot = $('#s4foot');
+  var s4Deep = $('#s4deep'), s4Veil = $('.s4-veil');
+  for (var sf = 0; sf < 4; sf++) s4Fans.push(s4Cards.querySelector('.f' + (sf + 1)));
+  var S4_FAN_ROT = [-11, 2, 10, -4], S4_FAN_BASE = [0.17, 0.17, 0.17, 0.10];
   var s4NameSpan = $('#s4name span'), s4T2Span = s4T2;
   function updateS4(t) {
-    var o = seg(t, 42.55, 42.82);
+    var rt = t + SH;               // real film time (52.1 – 59.6)
+    var o = seg(rt, 51.95, 52.22);
     s4.style.visibility = o > 0.002 ? 'visible' : 'hidden';
     op(s4, o);
 
-    op($('.s4-veil'), seg(t, 42.7, 43.05));
-    /* background fans */
-    var fIn = eo(seg(t, 42.72, 44.2));
-    op(s4Cards, seg(t, 42.72, 43.25) * 0.95);
-    tf(s4Cards, 'translate3d(0,' + ((1 - fIn) * 70 - 12 * seg(t, 43, 50.2)).toFixed(1) + 'px,0) scale(' + (1.02 + 0.03 * seg(t, 43, 50.2)).toFixed(4) + ')');
+    /* veil + background fans; fans leave one by one before the lockup lifts */
+    op(s4Veil, seg(rt, 52.1, 52.45));
+    op(s4Deep, seg(rt, 53.4, 54.4));
+    var fIn = eo(seg(rt, 52.12, 53.6));
+    op(s4Cards, seg(rt, 52.12, 52.65) * 0.95);
+    tf(s4Cards, 'translate3d(0,' + ((1 - fIn) * 70 - 10 * seg(rt, 52.4, 59.6)).toFixed(1) + 'px,0) scale(' + (1.02 + 0.025 * seg(rt, 52.4, 59.6)).toFixed(4) + ')');
+    for (var fi = 0; fi < 4; fi++) {
+      var fan = s4Fans[fi];
+      var fStart = 53.55 + fi * 0.16;
+      var fOut = eo(seg(rt, fStart, fStart + 0.32));
+      op(fan, S4_FAN_BASE[fi] * (1 - fOut));
+      tf(fan, 'translate3d(0,' + (20 * fOut).toFixed(1) + 'px,0) rotate(' + S4_FAN_ROT[fi] + 'deg) scale(' + (1 - 0.06 * fOut).toFixed(3) + ')');
+    }
 
     /* lock group */
-    var lockUp = eo(seg(t, 45.15, 45.85));
-    var iconSp = clamp(spring(seg(t, 42.86, 43.62)));
-    op(s4Icon, seg(t, 42.86, 43.02));
-    tf(s4Icon, 'translate3d(0,' + (-128 * lockUp + Math.sin(t * 1.2) * 4).toFixed(1) + 'px,0) rotate(' + ((1 - iconSp) * -90).toFixed(1) + 'deg) scale(' + ((0.4 + 0.6 * iconSp) * (1 - 0.16 * lockUp)).toFixed(4) + ')');
-    var nIn = eo(seg(t, 43.0, 43.64));
-    op(s4Name, seg(t, 43.0, 43.16));
+    var lockUp = eo(seg(rt, 54.55, 55.25));
+    var iconSp = clamp(spring(seg(rt, 52.26, 53.02)));
+    op(s4Icon, seg(rt, 52.26, 52.42));
+    tf(s4Icon, 'translate3d(0,' + (-128 * lockUp + Math.sin(rt * 1.2) * 3).toFixed(1) + 'px,0) rotate(' + ((1 - iconSp) * -90).toFixed(1) + 'deg) scale(' + ((0.4 + 0.6 * iconSp) * (1 - 0.16 * lockUp)).toFixed(4) + ')');
+    var nIn = eo(seg(rt, 52.4, 53.04));
+    op(s4Name, seg(rt, 52.4, 52.56));
     tf(s4Name, 'translate3d(0,' + ((1 - nIn) * 96 - 122 * lockUp).toFixed(1) + 'px,0) scale(' + (1 - 0.16 * lockUp).toFixed(4) + ')');
-    s4NameSpan.style.backgroundPosition = (70 - 70 * eio(seg(t, 43.25, 44.3))) + '% 0';
-    op(s4Sub, seg(t, 43.32, 43.58) * (1 - seg(t, 45.08, 45.34)));
+    s4NameSpan.style.backgroundPosition = (70 - 70 * eio(seg(rt, 52.65, 53.7))) + '% 0';
+    op(s4Sub, seg(rt, 52.72, 52.98) * (1 - seg(rt, 54.48, 54.74)));
     tf(s4Sub, 'translate3d(0,' + (-122 * lockUp).toFixed(1) + 'px,0)');
 
-    var cIn = clamp(spring(seg(t, 43.28, 43.86)));
-    var cDone = t > 43.86 ? Math.exp(-(t - 43.86) * 7) : 0;
-    op(s4Cta, seg(t, 43.28, 43.46));
+    var cIn = clamp(spring(seg(rt, 52.68, 53.26)));
+    var cDone = rt > 53.26 ? Math.exp(-(rt - 53.26) * 7) : 0;
+    op(s4Cta, seg(rt, 52.68, 52.86));
     tf(s4Cta, 'translate3d(0,' + ((1 - cIn) * 38 - 152 * lockUp).toFixed(1) + 'px,0) scale(' + ((0.86 + 0.14 * cIn + 0.03 * cDone) * (1 - 0.05 * lockUp)).toFixed(4) + ')');
-    op(s4Meta, seg(t, 43.72, 43.96) * (1 - 0.25 * lockUp));
+    op(s4Meta, seg(rt, 53.12, 53.36) * (1 - 0.25 * lockUp));
     tf(s4Meta, 'translate3d(0,' + (-152 * lockUp).toFixed(1) + 'px,0)');
 
     /* tagline */
-    op(s4Tag, seg(t, 45.42, 45.6));
-    var t1k = eo(seg(t, 45.48, 46.16)), t2k = eo(seg(t, 45.74, 46.42));
-    op(s4T1, seg(t, 45.48, 45.66)); tf(s4T1, 'translate3d(0,' + ((1 - t1k) * 140).toFixed(1) + 'px,0)');
+    op(s4Tag, seg(rt, 54.82, 55.0));
+    var t1k = eo(seg(rt, 54.88, 55.56)), t2k = eo(seg(rt, 55.14, 55.82));
+    op(s4T1, seg(rt, 54.88, 55.06)); tf(s4T1, 'translate3d(0,' + ((1 - t1k) * 140).toFixed(1) + 'px,0)');
     flt(s4T1, t1k < 1 ? 'blur(' + ((1 - t1k) * 8).toFixed(2) + 'px)' : 'none');
-    op(s4T2, seg(t, 45.74, 45.92)); tf(s4T2, 'translate3d(0,' + ((1 - t2k) * 140).toFixed(1) + 'px,0)');
+    op(s4T2, seg(rt, 55.14, 55.32)); tf(s4T2, 'translate3d(0,' + ((1 - t2k) * 140).toFixed(1) + 'px,0)');
     flt(s4T2, t2k < 1 ? 'blur(' + ((1 - t2k) * 8).toFixed(2) + 'px)' : 'none');
-    s4T2Span.style.backgroundPosition = (70 - 70 * eio(seg(t, 46.05, 47.2))) + '% 0';
+    s4T2Span.style.backgroundPosition = (70 - 70 * eio(seg(rt, 55.45, 56.6))) + '% 0';
 
-    op(s4Foot, seg(t, 46.5, 46.95));
-    tf(s4Foot, 'translate3d(0,' + ((1 - eo(seg(t, 46.5, 47.05))) * 12).toFixed(1) + 'px,0)');
+    op(s4Foot, seg(rt, 55.9, 56.35));
+    tf(s4Foot, 'translate3d(0,' + ((1 - eo(seg(rt, 55.9, 56.45))) * 12).toFixed(1) + 'px,0)');
   }
 
   /* =====================================================================
