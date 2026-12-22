@@ -9,7 +9,7 @@ const OUT = path.join(__dirname, '..', 'docs', 'promo', 'LabFloat-Promo-Vertical
   await page.goto('file:///' + path.join(__dirname, 'index.html').replace(/\\/g, '/'), { waitUntil: 'load' });
   await page.waitForFunction(() => document.fonts.status === 'loaded' && Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 });
   await page.waitForTimeout(300);
-  await page.evaluate(() => { window.__seek(47.6); const s = document.querySelector('#subsWrap'); if (s) s.style.visibility = 'hidden'; });
+  await page.evaluate(async () => { await window.__seek(57.0); const s = document.querySelector('#subsWrap'); if (s) s.style.visibility = 'hidden'; });
   await page.waitForTimeout(120);
   await page.screenshot({ path: OUT, type: 'jpeg', quality: 93 });
   console.log('POSTER_OK', OUT);

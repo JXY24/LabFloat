@@ -38,6 +38,16 @@
       "duration": 5.289,
       "wav": "audio/vo_v07.wav"
     },
+    "v08a": {
+      "text": "点开结果，真实实验直接在浮窗里加载。",
+      "duration": 4.113,
+      "wav": "audio/vo_v08a.wav"
+    },
+    "v08b": {
+      "text": "点协助扩散，再切慢速，讲解跟着画面走。",
+      "duration": 4.401,
+      "wav": "audio/vo_v08b.wav"
+    },
     "v08": {
       "text": "打开一次，自动缓存。断网，也照常上课。",
       "duration": 4.761,

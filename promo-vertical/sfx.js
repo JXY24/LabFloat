@@ -1,8 +1,10 @@
 'use strict';
-/* LabFloat vertical (Douyin) sound design — whooshes, sub impacts, tactile UI ticks. 50.2 s */
+/* LabFloat vertical (Douyin) sound design — 59.6 s incl. 9.4 s live-demo chapter; events at >=29.05 shift by SH. */
 const path = require('path');
 const { writeWav } = require('./wavlib');
-const SR = 48000, DUR = 50.2, N = Math.ceil(SR * DUR);
+const SR = 48000, DUR = 59.6, N = Math.ceil(SR * DUR);
+const SH = 9.4, SH_FROM = 29.05;
+let SHIFT = true;
 const L = new Float32Array(N), R = new Float32Array(N);
 const TAU = Math.PI * 2;
 let seed = 8675309;
@@ -10,6 +12,7 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 42
 function add(i, l, r) { if (i >= 0 && i < N) { L[i] += l; R[i] += r; } }
 
 function whoosh(t0, dur, amp, f0, f1, p0, p1) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   p0 = p0 === undefined ? 0.35 : p0; p1 = p1 === undefined ? 0.65 : p1;
   const i0 = Math.floor(t0 * SR), n = Math.floor(dur * SR);
   let low = 0, band = 0;
@@ -27,6 +30,7 @@ function whoosh(t0, dur, amp, f0, f1, p0, p1) {
 }
 
 function riser(t0, dur, amp, f0, f1) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   f0 = f0 || 180; f1 = f1 || 1300;
   const i0 = Math.floor(t0 * SR), n = Math.floor(dur * SR);
   let low = 0, band = 0, ph = 0;
@@ -44,6 +48,7 @@ function riser(t0, dur, amp, f0, f1) {
 }
 
 function downlifter(t0, dur, amp) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   const i0 = Math.floor(t0 * SR), n = Math.floor(dur * SR);
   let low = 0, band = 0, ph = 0;
   for (let i = 0; i < n && i0 + i < N; i++) {
@@ -60,6 +65,7 @@ function downlifter(t0, dur, amp) {
 }
 
 function impact(t0, amp, f0) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   f0 = f0 || 52;
   const i0 = Math.floor(t0 * SR), n = Math.floor(0.5 * SR);
   let ph = 0;
@@ -74,6 +80,7 @@ function impact(t0, amp, f0) {
 }
 
 function pop(t0, f0, amp, pan) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   pan = pan === undefined ? 0.5 : pan;
   const i0 = Math.floor(t0 * SR), n = Math.floor(0.1 * SR);
   let ph = 0;
@@ -87,6 +94,7 @@ function pop(t0, f0, amp, pan) {
 }
 
 function tick(t0, amp, pan) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   pan = pan === undefined ? 0.5 : pan;
   const i0 = Math.floor(t0 * SR), n = Math.floor(0.022 * SR);
   let prev = 0;
@@ -99,6 +107,7 @@ function tick(t0, amp, pan) {
 }
 
 function ping(t0, f, amp, pan, decay) {
+  if (SHIFT && t0 >= SH_FROM) t0 += SH;
   const g = [Math.cos(pan * Math.PI / 2), Math.sin(pan * Math.PI / 2)];
   const i0 = Math.floor(t0 * SR), d = decay || 0.5, n = Math.floor(d * 4 * SR);
   for (let i = 0; i < n && i0 + i < N; i++) {
@@ -186,6 +195,24 @@ ping(45.52, 1568, 0.028, 0.42, 0.9); ping(45.74, 1760, 0.03, 0.56, 0.95);
 ping(46.5, 1047, 0.025, 0.5, 1.0);
 ping(47.3, 1568, 0.028, 0.42, 0.9); ping(47.38, 2093, 0.022, 0.6, 0.9);
 ping(48.9, 1318, 0.022, 0.5, 1.2);
+
+/* ---------- live-demo chapter (29.3 – 38.7): real-time events ---------- */
+SHIFT = false;
+whoosh(29.1, 0.42, 0.055, 900, 2800, 0.45, 0.55);
+pop(29.34, 980, 0.05, 0.5);
+whoosh(29.36, 0.55, 0.045, 400, 1900, 0.5, 0.5);
+tick(29.82, 0.05, 0.5); pop(29.82, 760, 0.045, 0.55);
+tick(30.52, 0.05, 0.55); pop(30.52, 820, 0.045, 0.55);
+for (let i = 0; i < 9; i++) { const tt = 31.04 + i * 0.1222; tick(tt, 0.04 + (i % 3) * 0.006, 0.38 + (i % 5) * 0.05); pop(tt, 740 + i * 60, 0.028, 0.42); }
+tick(32.48, 0.04, 0.5); pop(32.48, 1180, 0.065, 0.5); ping(32.5, 1568, 0.026, 0.5, 0.65);
+whoosh(32.54, 0.6, 0.035, 900, 2600, 0.4, 0.6);
+pop(33.78, 920, 0.04, 0.5); ping(33.78, 1760, 0.024, 0.5, 0.6);
+tick(34.43, 0.045, 0.5); pop(34.43, 1000, 0.05, 0.5);
+tick(35.16, 0.045, 0.5); pop(35.16, 1060, 0.052, 0.5); whoosh(35.16, 0.4, 0.03, 1400, 3200, 0.5, 0.5);
+tick(36.56, 0.048, 0.5); pop(36.56, 1120, 0.055, 0.5); ping(36.6, 1568, 0.026, 0.5, 0.65);
+riser(38.05, 0.55, 0.06, 240, 1500);
+whoosh(38.34, 0.5, 0.085, 600, 4200, 0.5, 0.55);
+SHIFT = true;
 
 let peak = 0;
 for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));

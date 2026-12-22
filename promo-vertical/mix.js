@@ -3,7 +3,7 @@ const path = require('path');
 const { writeWav, readWav } = require('./wavlib');
 
 const SR = 48000;
-const DUR = 50.2;
+const DUR = 59.6;
 const N = Math.round(SR * DUR);
 const FL = new Float32Array(N), FR = new Float32Array(N);
 const music = readWav(path.join(__dirname, 'audio', 'music.wav'));
@@ -12,8 +12,10 @@ const sfx = readWav(path.join(__dirname, 'audio', 'sfx.wav'));
 // clip start times (speech start - 0.18) + measured speech lengths
 const CLIPS = [
   ['v01', 0.32, 4.47], ['v02', 6.62, 3.28], ['v03', 10.44, 2.69], ['v04', 13.67, 4.03],
-  ['v05', 18.37, 1.33], ['v06', 20.07, 3.40], ['v07', 24.27, 4.50], ['v08', 29.47, 3.99],
-  ['v09', 33.77, 3.85], ['v10', 37.87, 4.27], ['v11', 42.87, 3.97], ['v12', 47.12, 2.32]
+  ['v05', 18.37, 1.33], ['v06', 20.07, 3.40], ['v07', 24.27, 4.50],
+  ['v08a', 31.37, 3.34], ['v08b', 34.97, 3.59],
+  ['v08', 38.87, 3.99], ['v09', 43.17, 3.85], ['v10', 47.27, 4.27],
+  ['v11', 52.27, 3.97], ['v12', 56.52, 2.32]
 ];
 
 const voMix = new Float32Array(N);

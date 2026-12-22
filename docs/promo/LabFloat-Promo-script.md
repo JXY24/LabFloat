@@ -3,7 +3,7 @@
 > v3.1 修订（2026-12-22）：修正搜索段台词与画面——搜索词改为「物质的跨膜运输方式」（9 字），结果卡改为「膜转运虚拟实验台」，旁白 n07 改为「搜『物质的跨膜运输方式』，膜转运虚拟实验台立刻出现。」。新句 5.26 s（原 3.49 s），搜索段延展一小节（+2.33 s），全片时长 62.0 → 64.3 s；A2 之后的章节、配乐、音效整体后移并重新对齐。应用侧 `scripts/phet-keywords.js` 与 `assets/phet-sims.json` 已为 `membrane-transport` 补入「物质的跨膜运输方式」，`test/unit.js` 23/23 通过。
 
 > 产品价值与痛点梳理见 [`LabFloat-Promo-Brief.md`](LabFloat-Promo-Brief.md)。  
-> **抖音竖屏版（9:16 · 50.2 秒 · 无二维码）** 另见 [`LabFloat-Promo-Douyin.md`](LabFloat-Promo-Douyin.md)：按 1080×1920 原生重排 5 章（不是横屏裁切），独立 12 句旁白与 50.2 秒配乐，交付 `docs/promo/LabFloat-Promo-Vertical-1080x1920.mp4`、`LabFloat-Promo-Vertical-poster.jpg`，源工程 `promo-vertical/`。  
+> **抖音竖屏版（9:16 · 59.6 秒 · 含 9.4 秒实机操作录屏 · 无二维码）** 另见 [`LabFloat-Promo-Douyin.md`](LabFloat-Promo-Douyin.md)：按 1080×1920 原生重排 6 章（不是横屏裁切），独立 14 句旁白与 59.6 秒配乐；第 04 章 29.3–38.7 s 为真实打包版操作录屏（`promo-vertical/record-real.js` → `real/real9.mp4`），交付 `docs/promo/LabFloat-Promo-Vertical-1080x1920.mp4`、`LabFloat-Promo-Vertical-poster.jpg`，源工程 `promo-vertical/`。  
 > v3 针对"不够灵动、缺少 GPT / Gemini / iPhone 发布片的高级智能感"做了**整套视觉语法与听觉节奏重做**，不是 v2 的微调。
 
 ## 成片规格

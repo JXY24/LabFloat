@@ -7,7 +7,7 @@ const EDGE = 'C://Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 const ROOT = __dirname;
 const OUT = process.env.OUT_DIR || path.join(ROOT, 'frames', 'all');
 const FPS = Number(process.env.FPS || 30);
-const DUR = Number(process.env.DUR || 50.2);
+const DUR = Number(process.env.DUR || 59.6);
 const DSF = Number(process.env.DSF || 1);
 const QUALITY = Number(process.env.JQ || 93);
 const START = Number(process.argv[2] || 0);
@@ -26,7 +26,7 @@ const TOTAL = Math.round(DUR * FPS);
   page.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
   await page.goto('file:///' + path.join(ROOT, 'index.html').replace(/\\/g, '/'), { waitUntil: 'load' });
   await page.waitForFunction(
-    () => document.fonts.status === 'loaded' && Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0),
+    () => document.fonts.status === 'loaded' && Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0) && (() => { const v = document.querySelector('#s2dvideo'); return !v || (v.readyState >= 2 && v.duration > 8.9); })(),
     null,
     { timeout: 20000 }
   );

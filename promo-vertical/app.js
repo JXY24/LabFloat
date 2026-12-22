@@ -3,7 +3,10 @@
   'use strict';
   var P = window.P;
   var $ = P.$;
-  var DUR = 50.2;
+  var DUR = 59.6;
+  var SH = 9.4;             // live-demo chapter inserted before the offline chapter
+  var T_REAL = 29.3;        // live-demo chapter start (real film time)
+  var T_REAL_END = 38.7;    // live-demo chapter end
   var TAU = Math.PI * 2;
   var seg = P.seg, lerp = P.lerp, clamp = P.clamp, eo = P.easeOut, eos = P.easeOut5, eio = P.easeInOut, spring = P.spring;
 
@@ -13,13 +16,14 @@
   function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
   function win(t, a, b, fi, fo) { return seg(t, a, a + fi) * (1 - seg(t, b, b + fo)); }
 
-  var BOUNDS = [0, 6.6, 18.2, 29.3, 42.7, 50.2];
+  var BOUNDS = [0, 6.6, 18.2, 29.3, 38.7, 52.1, 59.6];
   var CHAPTERS = [
     { no: '01', name: '课堂实录', a: 0, b: 6.6 },
     { no: '02', name: '悬浮球 · 一触即开', a: 6.6, b: 18.2 },
     { no: '03', name: '学科 · 106 · 搜索', a: 18.2, b: 29.3 },
-    { no: '04', name: '离线 · 低配 · 导入', a: 29.3, b: 42.7 },
-    { no: '05', name: '开源 · 主张', a: 42.7, b: 50.2 }
+    { no: '04', name: '实机录屏 · 点开就讲', a: 29.3, b: 38.7 },
+    { no: '05', name: '离线 · 低配 · 导入', a: 38.7, b: 52.1 },
+    { no: '06', name: '开源 · 主张', a: 52.1, b: 59.6 }
   ];
 
   var SUBS = [
@@ -30,11 +34,13 @@
     [18.55, 1.33, '先选你教的学科。'],
     [20.25, 3.40, '一百零六个 PhET 互动模拟，即刻就位。'],
     [24.45, 4.50, '搜「物质的跨膜运输方式」，<br>膜转运虚拟实验台立刻出现。'],
-    [29.65, 3.99, '打开一次，自动缓存。断网，也照常上课。'],
-    [33.95, 3.85, '低配电脑？收起就不占用，待机内存减半。'],
-    [38.05, 4.27, '自己的实验，拖进来就能用。<br>免安装，免管理员。'],
-    [43.05, 3.97, 'LabFloat，开源免费。<br>GitHub 搜索 LabFloat。'],
-    [47.30, 2.32, '让每一页课件，都能长出实验。']
+    [31.45, 3.30, '点开结果，<br>真实实验直接在浮窗里加载。'],
+    [35.15, 3.59, '点协助扩散，再切慢速，<br>讲解跟着画面走。'],
+    [39.05, 3.99, '打开一次，自动缓存。断网，也照常上课。'],
+    [43.35, 3.85, '低配电脑？收起就不占用，待机内存减半。'],
+    [47.45, 4.27, '自己的实验，拖进来就能用。<br>免安装，免管理员。'],
+    [52.45, 3.97, 'LabFloat，开源免费。<br>GitHub 搜索 LabFloat。'],
+    [56.70, 2.32, '让每一页课件，都能长出实验。']
   ];
 
   /* ---------------- canvas background ---------------- */
@@ -50,13 +56,14 @@
     { base: '#050912', cols: ['#1e3a8a', '#0e7490', '#3b1d6e', '#1d4ed8'], dark: true },
     { base: '#060b18', cols: ['#2563eb', '#06b6d4', '#4f46e5', '#0e7490'], dark: true },
     { base: '#eef3fb', cols: ['#ffffff', '#cfe0ff', '#d8f3ee', '#f6f1ff'], dark: false },
+    { base: '#061019', cols: ['#0e7490', '#2563eb', '#4f46e5', '#0b3b5e'], dark: true },
     { base: '#06090f', cols: ['#0ea5a5', '#22d3a7', '#4338ca', '#134e4a'], dark: true },
     { base: '#070a1c', cols: ['#6d28d9', '#2563eb', '#db2777', '#1e1b4b'], dark: true }
   ];
 
   function palAt(t) {
     var i = 0;
-    for (var k = 1; k < 5; k++) { if (t >= BOUNDS[k]) i = k; }
+    for (var k = 1; k < PALS.length; k++) { if (t >= BOUNDS[k]) i = k; }
     var cur = PALS[i];
     var blend = 0, prev = null;
     if (i > 0 && t < BOUNDS[i] + 0.8) { blend = eo(seg(t, BOUNDS[i], BOUNDS[i] + 0.8)); prev = PALS[i - 1]; }
@@ -129,15 +136,20 @@
     { t: 12.30, x: 900, y: 668, n: 18, dur: 0.60, sp: 210, size: 2.6, ring: true, cols: [[170, 225, 255], [255, 255, 255]] },
     { t: 18.12, x: 540, y: 800, n: 58, dur: 1.00, sp: 540, size: 4.0, ring: true, cols: [[255, 255, 255], [190, 220, 255], [120, 200, 255]] },
     { t: 27.05, x: 540, y: 700, n: 46, dur: 0.95, sp: 430, size: 3.4, ring: true, cols: [[255, 255, 255], [110, 231, 183], [125, 211, 252]] },
-    { t: 29.20, x: 540, y: 760, n: 42, dur: 0.90, sp: 460, size: 3.6, ring: false, cols: [[255, 255, 255], [170, 230, 255]] },
-    { t: 30.70, x: 860, y: 540, n: 26, dur: 0.80, sp: 300, size: 3.0, ring: true, cols: [[255, 255, 255], [110, 240, 200]] },
-    { t: 35.50, x: 540, y: 620, n: 34, dur: 0.85, sp: 380, size: 3.2, ring: true, cols: [[255, 255, 255], [180, 255, 180], [110, 235, 255]] },
-    { t: 39.47, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 39.69, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 39.91, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 40.13, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
-    { t: 42.72, x: 540, y: 820, n: 72, dur: 1.12, sp: 600, size: 4.4, ring: true, cols: [[255, 255, 255], [200, 220, 255], [180, 160, 255]] },
-    { t: 43.34, x: 540, y: 922, n: 20, dur: 0.6, sp: 220, size: 2.8, ring: false, cols: [[255, 255, 255], [190, 230, 255]] }
+    { t: 29.22, x: 540, y: 780, n: 34, dur: 0.85, sp: 440, size: 3.4, ring: false, cols: [[255, 255, 255], [170, 230, 255]] },
+    { t: 29.36, x: 540, y: 880, n: 30, dur: 0.80, sp: 330, size: 3.0, ring: true, cols: [[255, 255, 255], [110, 235, 240]] },
+    { t: 32.48, x: 289.5, y: 861.4, n: 22, dur: 0.55, sp: 230, size: 2.6, ring: true, cols: [[255, 255, 255], [110, 231, 183], [125, 211, 252]] },
+    { t: 33.78, x: 540, y: 920, n: 16, dur: 0.55, sp: 190, size: 2.4, ring: false, cols: [[255, 255, 255], [125, 211, 252]] },
+    { t: 36.56, x: 551, y: 1019, n: 20, dur: 0.55, sp: 220, size: 2.6, ring: true, cols: [[255, 255, 255], [110, 231, 183], [125, 211, 252]] },
+    { t: 38.58, x: 540, y: 780, n: 44, dur: 0.90, sp: 460, size: 3.6, ring: false, cols: [[255, 255, 255], [170, 230, 255]] },
+    { t: 40.10, x: 860, y: 540, n: 26, dur: 0.80, sp: 300, size: 3.0, ring: true, cols: [[255, 255, 255], [110, 240, 200]] },
+    { t: 44.90, x: 540, y: 620, n: 34, dur: 0.85, sp: 380, size: 3.2, ring: true, cols: [[255, 255, 255], [180, 255, 180], [110, 235, 255]] },
+    { t: 48.87, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
+    { t: 49.09, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
+    { t: 49.31, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
+    { t: 49.53, x: 540, y: 840, n: 12, dur: 0.45, sp: 170, size: 2.4, ring: false, cols: [[160, 240, 255], [255, 255, 255]] },
+    { t: 52.12, x: 540, y: 820, n: 72, dur: 1.12, sp: 600, size: 4.4, ring: true, cols: [[255, 255, 255], [200, 220, 255], [180, 160, 255]] },
+    { t: 52.74, x: 540, y: 922, n: 20, dur: 0.6, sp: 220, size: 2.8, ring: false, cols: [[255, 255, 255], [190, 230, 255]] }
   ];
 
   function drawFX2(t) {
@@ -189,11 +201,12 @@
   var FLASHES = [
     { t: 5.98, a: 0.9, d: 0.45, x: '50%', y: '40%' },
     { t: 18.12, a: 0.86, d: 0.42, x: '50%', y: '42%' },
-    { t: 29.20, a: 0.62, d: 0.36, x: '50%', y: '42%' },
-    { t: 42.72, a: 0.94, d: 0.50, x: '50%', y: '42%' }
+    { t: 29.22, a: 0.5, d: 0.3, x: '50%', y: '42%' },
+    { t: 38.58, a: 0.86, d: 0.42, x: '50%', y: '42%' },
+    { t: 52.12, a: 0.94, d: 0.5, x: '50%', y: '42%' }
   ];
   var STREAKS = [
-    { t: 17.80, d: 0.58 }, { t: 42.48, d: 0.62 }
+    { t: 17.80, d: 0.58 }, { t: 38.36, d: 0.58 }, { t: 51.88, d: 0.62 }
   ];
   var flash = $('#flash'), streak = $('#streak'), blackout = $('#blackout');
   function updateOverlays(t) {
@@ -217,7 +230,7 @@
     }
     streak.style.opacity = so.toFixed(3);
     streak.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,0,0) rotate(14deg)';
-    if (blackout) op(blackout, (1 - seg(t, 0, 0.38)) + seg(t, 49.68, 50.2));
+    if (blackout) op(blackout, (1 - seg(t, 0, 0.38)) + seg(t, 59.08, 59.6));
   }
 
   function updateChrome(t) {
@@ -516,6 +529,114 @@
   /* =====================================================================
      S3 — 离线 / 低配 / 导入 (29.3 – 42.7, neon graphite)
      ===================================================================== */
+  /* =====================================================================
+     S2D — 实机录屏：搜到 → 点开 → 协助扩散 → 慢速 (29.3 – 38.7)
+     ===================================================================== */
+  var s2d = $('#s2d');
+  var s2dScreen = $('#s2dscreen'), s2dVideo = $('#s2dvideo');
+  var s2dEye = $('#s2deye'), s2dH1 = $('#s2dh1'), s2dH2 = $('#s2dh2');
+  var s2dRec = $('#s2drec'), s2dCur = $('#s2dcur'), s2dRing = $('#s2dring');
+  var s2dSteps = [$('#stp1'), $('#stp2'), $('#stp3')];
+  var S2D_POINTS = [
+    { t: 0.52, x: 206.3, y: 128.5 },
+    { t: 1.22, x: 323.3, y: 205.0 },
+    { t: 3.18, x: 269.5, y: 293.2 },
+    { t: 5.13, x: 536.1, y: 367.3 },
+    { t: 5.86, x: 536.1, y: 367.3 },
+    { t: 7.26, x: 551.7, y: 463.3 }
+  ];
+  function s2dPos(u) {
+    var cur = { x: S2D_POINTS[0].x, y: S2D_POINTS[0].y };
+    for (var i = 0; i < S2D_POINTS.length; i++) {
+      var p = S2D_POINTS[i];
+      if (u >= p.t) { cur = p; continue; }
+      var a = p.t - 0.42;
+      if (u <= a) return cur;
+      var k = eio(seg(u, a, p.t));
+      return { x: lerp(cur.x, p.x, k), y: lerp(cur.y, p.y, k) };
+    }
+    return cur;
+  }
+  function updateS2D(t) {
+    var u = t - T_REAL;
+    var o = seg(t, T_REAL - 0.02, T_REAL + 0.2) * (1 - seg(t, T_REAL_END - 0.14, T_REAL_END + 0.08));
+    s2d.style.visibility = o > 0.002 ? 'visible' : 'hidden';
+    op(s2d, o);
+    if (o <= 0.002) return;
+    var outK = eo(seg(u, 9.02, 9.36));
+    op(s2dEye, seg(u, 0.10, 0.36));
+    tf(s2dEye, 'translate3d(0,' + (10 * (1 - eo(seg(u, 0.10, 0.58)))).toFixed(1) + 'px,0)');
+    var k1 = eo(seg(u, 0.16, 0.82)), k2 = eo(seg(u, 0.32, 0.98));
+    op(s2dH1, seg(u, 0.16, 0.34)); tf(s2dH1, 'translate3d(0,' + ((1 - k1) * 96).toFixed(1) + 'px,0)');
+    op(s2dH2, seg(u, 0.32, 0.5)); tf(s2dH2, 'translate3d(0,' + ((1 - k2) * 96).toFixed(1) + 'px,0)');
+    var sk = clamp(spring(seg(u, 0.22, 0.96)));
+    op(s2dScreen, seg(u, 0.22, 0.4) * (1 - seg(u, 9.12, 9.4)));
+    tf(s2dScreen, 'perspective(1600px) translate3d(0,' + ((1 - sk) * 64 - outK * 26).toFixed(1) + 'px,0) rotateX(' + ((1 - sk) * 6).toFixed(2) + 'deg) scale(' + (0.92 + 0.08 * sk - 0.03 * outK).toFixed(4) + ')');
+    flt(s2dScreen, outK > 0 ? 'blur(' + (4 * outK).toFixed(2) + 'px)' : 'none');
+    op(s2dRec, seg(u, 0.62, 0.86));
+    var recDot = s2dRec.querySelector('i');
+    if (recDot) recDot.style.opacity = (0.55 + 0.45 * Math.sin(u * 6.2)).toFixed(2);
+
+    var pos = s2dPos(u);
+    var sc = 1000 / 1080;
+    var cx = pos.x * sc, cy = pos.y * sc;
+    var press = 0;
+    for (var i = 0; i < S2D_POINTS.length; i++) {
+      var dt = u - S2D_POINTS[i].t;
+      if (dt >= -0.02 && dt < 0.22) press = Math.max(press, Math.exp(-Math.max(0, dt) * 18));
+    }
+    op(s2dCur, seg(u, 0.24, 0.44));
+    tf(s2dCur, 'translate3d(' + (cx - 4).toFixed(1) + 'px,' + (cy - 2).toFixed(1) + 'px,0) scale(' + (1 - 0.14 * press).toFixed(3) + ')');
+    var ringK = 0, rx = 0, ry = 0;
+    for (var j = 0; j < S2D_POINTS.length; j++) {
+      var p = S2D_POINTS[j], d2 = u - p.t;
+      if (d2 >= 0 && d2 < 0.5) { ringK = d2 / 0.5; rx = p.x * sc; ry = p.y * sc; break; }
+    }
+    if (ringK > 0) {
+      op(s2dRing, (1 - ringK) * 0.9);
+      tf(s2dRing, 'translate3d(' + rx.toFixed(1) + 'px,' + ry.toFixed(1) + 'px,0) scale(' + (0.5 + 2.4 * eo(ringK)).toFixed(3) + ')');
+    } else op(s2dRing, 0);
+
+    var state = [
+      u < 1.02 ? 0 : (u < 3.46 ? 1 : 2),
+      u < 3.18 ? 0 : (u < 4.74 ? 1 : 2),
+      u < 5.13 ? 0 : (u < 7.82 ? 1 : 2)
+    ];
+    for (var si = 0; si < 3; si++) {
+      var el = s2dSteps[si], st = state[si];
+      var pin = clamp(spring(seg(u, 0.66 + si * 0.1, 1.14 + si * 0.1)));
+      op(el, seg(u, 0.66 + si * 0.1, 0.84 + si * 0.1));
+      tf(el, 'translate3d(0,' + ((1 - pin) * 22).toFixed(1) + 'px,0) scale(' + (0.88 + 0.12 * pin).toFixed(4) + ')');
+      if (st === 0) {
+        el.style.background = 'rgba(255,255,255,0.05)'; el.style.borderColor = 'rgba(255,255,255,0.12)'; el.style.color = 'rgba(245,248,255,0.52)';
+        el.firstElementChild.style.background = 'rgba(255,255,255,0.1)'; el.firstElementChild.style.color = 'rgba(245,248,255,0.7)';
+      } else if (st === 1) {
+        var pulse = 0.5 + 0.5 * Math.sin(u * 5.2);
+        el.style.background = 'rgba(255,255,255,0.94)'; el.style.borderColor = 'rgba(147,240,255,' + (0.55 + 0.35 * pulse).toFixed(2) + ')'; el.style.color = '#0b1220';
+        el.firstElementChild.style.background = 'linear-gradient(145deg,#0e8c82,#22c7a0)'; el.firstElementChild.style.color = '#fff';
+      } else {
+        el.style.background = 'rgba(18,163,107,0.16)'; el.style.borderColor = 'rgba(110,235,190,0.55)'; el.style.color = '#b9ffe8';
+        el.firstElementChild.style.background = 'rgba(110,235,190,0.22)'; el.firstElementChild.style.color = '#8cffe0';
+      }
+    }
+  }
+  function seekRealVideo(vt) {
+    return new Promise(function (resolve) {
+      var v = s2dVideo;
+      if (!v || v.readyState < 2) { resolve(); return; }
+      if (Math.abs(v.currentTime - vt) < 0.012) { resolve(); return; }
+      var done = false;
+      var fin = function () {
+        if (done) return; done = true;
+        v.removeEventListener('seeked', fin);
+        requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+      };
+      v.addEventListener('seeked', fin);
+      try { if (!v.paused) v.pause(); v.currentTime = vt; } catch (_) { fin(); return; }
+      setTimeout(fin, 520);
+    });
+  }
+
   var s3 = $('#s3');
   var s3H1a = $('#s3h1a'), s3H1b = $('#s3h1b'), s3H2a = $('#s3h2a'), s3H3a = $('#s3h3a');
   var s3Pct = $('#s3pct'), barA = $('#barA'), barB = $('#barB');
@@ -699,12 +820,16 @@
     updateS0(t);
     updateS1(t);
     updateS2(t);
-    updateS3(t);
-    updateS4(t);
+    updateS2D(t);
+    var oldT = t >= T_REAL_END ? t - SH : 0;
+    updateS3(oldT);
+    updateS4(oldT);
     updateSubs(t);
     var fr = Math.round(t * 30);
     var grain = $('#grain');
     grain.style.backgroundPosition = ((fr * 73) % 280) + 'px ' + ((fr * 131) % 280) + 'px';
+    if (t >= T_REAL && t < T_REAL_END) return seekRealVideo(Math.max(0, Math.min(8.96, t - T_REAL)));
+    return Promise.resolve();
   }
 
   window.__seek = seek;

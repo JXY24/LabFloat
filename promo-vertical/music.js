@@ -1,9 +1,10 @@
 'use strict';
-/* LabFloat vertical (Douyin) score — 104 BPM luminous pop / ambient-electronic, original synthesis, 50.2 s */
+/* LabFloat vertical (Douyin) score — 104 BPM luminous pop / ambient-electronic, original synthesis, 59.6 s (incl. 9.4 s live-demo chapter) */
 const path = require('path');
 const { writeWav } = require('./wavlib');
 
-const SR = 48000, DUR = 50.2, N = Math.ceil(SR * DUR);
+const SR = 48000, DUR = 59.6, N = Math.ceil(SR * DUR);
+const SH = 9.4, T_REAL = 29.3, T_REAL_END = 38.7;
 const L = new Float32Array(N), R = new Float32Array(N);
 const TAU = Math.PI * 2;
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -134,7 +135,7 @@ const CH = [
 const BPM = 104, BEAT = 60 / BPM, BAR = BEAT * 4, OFF = 0.8846;
 const S16 = BEAT / 4, S8 = BEAT / 2;
 
-function arc(t) {
+function arcBase(t) {
   if (t < 3.0) return { z: 'pre', kick: 0, kick4: 0, bass: 0.18, hats: 0, arp: 0.36, pluck: 0.5, clap: 0, pad: 0.55, keys: 0.55, str: 0 };
   if (t < 6.5) return { z: 'build', kick: 0, kick4: 0, bass: 0.35, hats: 0.34, arp: 0.62, pluck: 0.72, clap: 0, pad: 0.74, keys: 0.6, str: 0.2 };
   if (t < 12.6) return { z: 'a1', kick: 0.64, kick4: 0, bass: 0.74, hats: 0.52, arp: 0.7, pluck: 0.78, clap: 0.26, pad: 0.78, keys: 0.62, str: 0.3 };
@@ -146,6 +147,12 @@ function arc(t) {
   if (t < 42.7) return { z: 'a3b', kick: 0.9, kick4: 1, bass: 0.9, hats: 0.86, arp: 0.95, pluck: 0.86, clap: 0.66, pad: 0.8, keys: 0.54, str: 0.3 };
   if (t < 49.2) return { z: 'a5', kick: 0.9, kick4: 1, bass: 0.86, hats: 0.82, arp: 0.96, pluck: 0.9, clap: 0.68, pad: 1.08, keys: 0.82, str: 0.58 };
   return { z: 'out', kick: 0.42, kick4: 0, bass: 0.5, hats: 0.3, arp: 0.64, pluck: 0.8, clap: 0.24, pad: 1.12, keys: 0.9, str: 0.62 };
+}
+
+function arc(t) {
+  if (t >= T_REAL_END) return arcBase(t - SH);
+  if (t >= T_REAL) return { z: 'a2d', kick: 0.72, kick4: 1, bass: 0.78, hats: 0.64, arp: 0.88, pluck: 0.82, clap: 0.46, pad: 0.95, keys: 0.72, str: 0.48 };
+  return arcBase(t);
 }
 
 function chordIdx(b) {
@@ -261,17 +268,18 @@ for (let b = 0; b < LAST_BAR; b++) {
 }
 
 /* accent chimes on key story beats */
-[[6.45, [84, 88, 91]], [12.35, [86, 91]], [18.2, [84, 88]], [27.05, [88, 91]], [29.3, [84, 88]],
- [35.5, [86, 91]], [42.72, [84, 88, 91, 96]], [43.32, [86, 91]], [45.5, [88, 93]], [47.3, [86, 91]]].forEach(function (a) {
+[[6.45, [84, 88, 91]], [12.35, [86, 91]], [18.2, [84, 88]], [27.05, [88, 91]], [29.34, [84, 88]],
+ [32.48, [88, 91]], [33.78, [84, 88]], [36.56, [86, 91]], [44.9, [86, 91]], [52.12, [84, 88, 91, 96]],
+ [52.72, [86, 91]], [54.9, [88, 93]], [56.7, [86, 91]]].forEach(function (a) {
   for (let i = 0; i < a[1].length; i++) glass(a[0] + i * 0.045, midi(a[1][i]), 0.032, i % 2 ? 0.62 : 0.38, 1.7);
 });
 
 /* final chord bloom at tagline */
-padNote(45.5, 2.4, midi(48), 0.06, 0.4, 0.8);
-padNote(45.5, 2.4, midi(55), 0.05, 0.6, 0.8);
-padNote(45.5, 2.4, midi(62), 0.045, 0.5, 0.8);
-padNote(45.5, 2.4, midi(67), 0.04, 0.42, 0.8);
-padNote(45.5, 2.6, midi(76), 0.03, 0.58, 0.8);
+padNote(54.9, 2.4, midi(48), 0.06, 0.4, 0.8);
+padNote(54.9, 2.4, midi(55), 0.05, 0.6, 0.8);
+padNote(54.9, 2.4, midi(62), 0.045, 0.5, 0.8);
+padNote(54.9, 2.4, midi(67), 0.04, 0.42, 0.8);
+padNote(54.9, 2.6, midi(76), 0.03, 0.58, 0.8);
 
 /* master fades + normalize */
 let peak = 0;
@@ -279,7 +287,7 @@ for (let i = 0; i < N; i++) {
   const t = i / SR;
   let g = 1;
   if (t < 0.55) g = Math.pow(t / 0.55, 1.2);
-  if (t > 46.6) g = Math.max(0, (50.15 - t) / 3.55);
+  if (t > 56.0) g = Math.max(0, (59.55 - t) / 3.55);
   L[i] *= g; R[i] *= g;
   peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
 }

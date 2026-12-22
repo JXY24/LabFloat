@@ -21,7 +21,7 @@ const OUT = path.join(ROOT, 'frames', 'test');
   page.on('requestfailed', (r) => errs.push('REQFAIL ' + r.url()));
   await page.goto('file:///' + path.join(ROOT, 'index.html').replace(/\\/g, '/'), { waitUntil: 'load' });
   await page.waitForFunction(
-    () => document.fonts.status === 'loaded' && Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0),
+    () => document.fonts.status === 'loaded' && Array.from(document.images).every((i) => i.complete && i.naturalWidth > 0) && (() => { const v = document.querySelector('#s2dvideo'); return !v || (v.readyState >= 2 && v.duration > 8.9); })(),
     null,
     { timeout: 20000 }
   );
