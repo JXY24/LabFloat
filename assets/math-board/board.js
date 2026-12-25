@@ -85,7 +85,7 @@
     return !!(f && f.show && isFinite(it.x) && isFinite(it.y));
   }
   function addItem(it) {
-    if (!it.id) it.id = nid(it.kind === 'point' ? 'p' : it.kind === 'circle' ? 'c' : it.kind === 'polygon' ? 'g' : it.kind === 'segment' ? 's' : it.kind === 'line' ? 'l' : it.kind === 'ink' ? 'k' : 'o');
+    if (!it.id) it.id = nid(it.kind === 'point' ? 'p' : it.kind === 'circle' ? 'c' : it.kind === 'ellipse' ? 'e' : it.kind === 'polygon' ? 'g' : it.kind === 'segment' ? 's' : it.kind === 'line' ? 'l' : it.kind === 'ink' ? 'k' : 'o');
     scene.items.push(it);
     scene.map.set(it.id, it);
     return it;
@@ -132,7 +132,7 @@
     var src = preprocess(expr);
     var toks = tokenize(src);
     if (!toks.length) throw new Error('请输入表达式');
-    var pos = 0, params = [];
+    var pos = 0, params = [], usedSeqRef = false;
     function peek() { return toks[pos]; }
     function next() { return toks[pos++]; }
     function expect(t) { if (!peek() || peek().t !== t) throw new Error('括号不匹配'); pos++; }
@@ -183,6 +183,14 @@
           if (args.length < 1 || args.length > 2 || (args.length === 2 && name !== 'log')) throw new Error(name + '() 的参数个数不对');
           return { t: 'call', name: name, a: args[0], b: args[1] || null };
         }
+        // 递推数列：a(n-1)、a(n-2)… 引用前面已算出的项（varname === 'n' 时）。
+        if (name === 'a' && varname === 'n' && peek() && peek().t === '(') {
+          next();
+          var idxAst = parseExpr();
+          expect(')');
+          usedSeqRef = true;
+          return { t: 'seqref', a: idxAst };
+        }
         if (name === varname) return { t: 'var', name: name };
         if (Object.prototype.hasOwnProperty.call(CONST, name)) return { t: 'num', v: CONST[name] };
         if (name.length === 1) {
@@ -215,10 +223,20 @@
           if (n.name === 'log' && n.b) { var base = evalAst(n.b, scope); return Math.log(x) / Math.log(base); }
           return FN[n.name](x);
         }
+        case 'seqref': {
+          var idx = evalAst(n.a, scope);
+          var termsArr = scope && scope._terms;
+          if (!termsArr || !isFinite(idx)) return NaN;
+          if (Math.abs(idx - Math.round(idx)) > 1e-9) return NaN;
+          var ii = Math.round(idx);
+          if (ii < 1 || ii >= termsArr.length) return NaN;
+          var tv = termsArr[ii];
+          return isFinite(tv) ? tv : NaN;
+        }
       }
       return NaN;
     }
-    return { ast: ast, params: params, src: src, evaluate: function (scope) { return evalAst(ast, scope); } };
+    return { ast: ast, params: params, src: src, recursive: usedSeqRef, evaluate: function (scope) { return evalAst(ast, scope); } };
   }
 
   /* ============================== view <-> screen ============================== */
@@ -266,6 +284,23 @@
     if (!(r > 1e-6) || !isFinite(r)) return null;
     return { c: { x: c.x, y: c.y }, r: r };
   }
+  function ellipseGeom(it) {
+    if (!it || it.kind !== 'ellipse') return null;
+    var c = ptOf(it.p1), a1 = ptOf(it.p2);
+    if (!c || !a1) return null;
+    var vx = a1.x - c.x, vy = a1.y - c.y;
+    var a = Math.hypot(vx, vy);
+    if (!(a > 1e-6) || !isFinite(a)) return null;
+    var ux = vx / a, uy = vy / a, b = 0;
+    var b1 = ptOf(it.p3);
+    if (b1) b = Math.abs(-(b1.x - c.x) * uy + (b1.y - c.y) * ux);
+    if (!(b > 1e-6) || !isFinite(b)) return null;
+    return { c: { x: c.x, y: c.y }, a: a, b: b, ux: ux, uy: uy, angle: Math.atan2(vy, vx) };
+  }
+  function ellipsePoint(g, t) {
+    var ct = Math.cos(t), st = Math.sin(t);
+    return { x: g.c.x + g.a * ct * g.ux - g.b * st * g.uy, y: g.c.y + g.a * ct * g.uy + g.b * st * g.ux };
+  }
   function refsOf(it) {
     if (it.kind === 'point') {
       if (it.dep === 'glider') return [it.on];
@@ -277,6 +312,7 @@
     if (it.kind === 'segment') return [it.p1, it.p2];
     if (it.kind === 'line') return it.def && it.def.type === '2p' ? [it.def.p1, it.def.p2] : [it.def.pt, it.def.line];
     if (it.kind === 'circle') return it.p2 ? [it.p1, it.p2] : [it.p1];
+    if (it.kind === 'ellipse') return [it.p1, it.p2, it.p3];
     if (it.kind === 'polygon') return it.pts.slice();
     return [];
   }
@@ -350,6 +386,12 @@
         if (!cg) { it.x = NaN; it.y = NaN; return; }
         it.x = cg.c.x + Math.cos(it.t) * cg.r; it.y = cg.c.y + Math.sin(it.t) * cg.r; return;
       }
+      if (par.kind === 'ellipse') {
+        var eg = ellipseGeom(par);
+        if (!eg) { it.x = NaN; it.y = NaN; return; }
+        var ep = ellipsePoint(eg, it.t);
+        it.x = ep.x; it.y = ep.y; return;
+      }
       it.x = NaN; it.y = NaN; return;
     }
     if (it.dep === 'inter') {
@@ -381,6 +423,13 @@
     if (obj.kind === 'circle') {
       var c = circleGeom(obj);
       return c ? Math.atan2(w.y - c.c.y, w.x - c.c.x) : 0;
+    }
+    if (obj.kind === 'ellipse') {
+      var eg = ellipseGeom(obj);
+      if (!eg) return 0;
+      var dx = w.x - eg.c.x, dy = w.y - eg.c.y;
+      var u = dx * eg.ux + dy * eg.uy, v = -dx * eg.uy + dy * eg.ux;
+      return Math.atan2(v / eg.b, u / eg.a);
     }
     return 0;
   }
@@ -434,6 +483,16 @@
       var cs = toScreen(c.c);
       return Math.abs(Math.hypot(s.x - cs.x, s.y - cs.y) - c.r * view.scale);
     }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it);
+      if (!eg) return Infinity;
+      var ec = toScreen(eg.c);
+      var wx = (s.x - ec.x) / view.scale, wy = -(s.y - ec.y) / view.scale;
+      var eu = wx * eg.ux + wy * eg.uy, ev = -wx * eg.uy + wy * eg.ux;
+      var rr = Math.hypot(eu / eg.a, ev / eg.b);
+      if (rr < 1e-9) return Math.min(eg.a, eg.b) * view.scale;
+      return Math.abs(rr - 1) * Math.hypot(eu, ev) / rr * view.scale;
+    }
     if (it.kind === 'polygon') {
       var best = Infinity;
       for (var i = 0; i < it.pts.length; i++) {
@@ -457,7 +516,7 @@
   function hitObject(s, r) {
     for (var i = scene.items.length - 1; i >= 0; i--) {
       var it = scene.items[i];
-      if (it.kind !== 'segment' && it.kind !== 'line' && it.kind !== 'circle') continue;
+      if (it.kind !== 'segment' && it.kind !== 'line' && it.kind !== 'circle' && it.kind !== 'ellipse') continue;
       if (distToObjectPx(it, s) <= r) return it;
     }
     return null;
@@ -498,17 +557,23 @@
   function cleanParams(f) {
     return f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max, step: p.step }; });
   }
+  function cleanSeq(f) {
+    return {
+      id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f),
+      init: Array.isArray(f.init) ? f.init.slice() : [], lag: f.lag || 0
+    };
+  }
   function serializable() {
     return {
       items: scene.items,
       funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }),
-      seqs: scene.seqs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }),
+      seqs: scene.seqs.map(function (f) { return cleanSeq(f); }),
       nextId: scene.nextId,
       view: { cx: view.cx, cy: view.cy, scale: view.scale }
     };
   }
   function snapshotStr() {
-    return JSON.stringify({ items: scene.items, funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), seqs: scene.seqs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), nextId: scene.nextId });
+    return JSON.stringify({ items: scene.items, funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), seqs: scene.seqs.map(function (f) { return cleanSeq(f); }), nextId: scene.nextId });
   }
   function pushHistory() {
     hist.push(snapshotStr());
@@ -525,7 +590,16 @@
       try { var c = compileExpr(f.expr, 'x'); scene.funcs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
     });
     (Array.isArray(data.seqs) ? data.seqs : []).forEach(function (f) {
-      try { var c = compileExpr(f.expr, 'n'); scene.seqs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
+      try {
+        var c = compileExpr(f.expr, 'n');
+        var initArr = Array.isArray(f.init) ? f.init.slice() : [];
+        var lag = Number.isFinite(f.lag) ? f.lag : 0;
+        if (c.recursive) {
+          if (!initArr.length) initArr = Array(Math.max(1, lag || maxSeqLag(c))).fill(1);
+          if (!lag) lag = Math.max(1, maxSeqLag(c));
+        }
+        scene.seqs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c, init: initArr, lag: lag });
+      } catch (_) { /* skip broken */ }
     });
     if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
       view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
@@ -666,23 +740,89 @@
     ctx.strokeStyle = f.color; ctx.lineWidth = 2.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.stroke();
   }
+  function computeSeqTerms(f, nMax) {
+    var out = [NaN];
+    var sc = evalScope(f);
+    var init = Array.isArray(f.init) ? f.init : [];
+    var rec = !!(f.compiled && f.compiled.recursive);
+    for (var n = 1; n <= nMax; n++) {
+      var y;
+      if (n <= init.length) y = Number(init[n - 1]);
+      else if (rec) {
+        sc.n = n; sc._terms = out;
+        try { y = f.compiled.evaluate(sc); } catch (_) { y = NaN; }
+      } else {
+        sc.n = n;
+        try { y = f.compiled.evaluate(sc); } catch (_) { y = NaN; }
+      }
+      if (!isFinite(y)) y = NaN;
+      out.push(y);
+    }
+    return out;
+  }
+  function seqLimitFromTerms(terms, N) {
+    var t = terms[N], prev = terms[N - 1], b = terms[N / 2], a = terms[N / 4];
+    if (!isFinite(t) || !isFinite(prev) || !isFinite(b) || !isFinite(a)) return null;
+    var tol = 0.02 * Math.max(1, Math.abs(t));
+    if (Math.abs(t - prev) > tol) return null;
+    var d1 = t - b, d0 = b - a;
+    var L;
+    if (Math.abs(d1) <= 1e-12) L = t;
+    else if (isFinite(d0) && Math.abs(d0) >= 1e-12 && d1 / d0 > 0.05 && d1 / d0 < 0.97) {
+      var rp = d1 / d0;
+      L = t + d1 * rp / (1 - rp);
+    } else if (isFinite(d0) && Math.abs(d0) >= 1e-12 && d1 / d0 < -0.05 && d1 / d0 > -0.97) L = t;
+    else if (Math.abs(d1) <= tol) L = t;
+    else return null;
+    if (!isFinite(L)) return null;
+    if (Math.abs(L - t) > 0.2 * Math.max(1, Math.abs(t))) return null;
+    return L;
+  }
+  function drawSeqLimit(f, L) {
+    var sy = toScreenY(L);
+    if (sy < -20 || sy > H + 20) return;
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = rgba(f.color, 0.62); ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '600 11.5px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    var label = 'aₙ → ' + fnum(L);
+    var tw = Math.ceil(ctx.measureText(label).width) + 14, bh = 20;
+    var bx = Math.max(8, W - tw - 12), by = sy - bh - 6;
+    if (by < 6) by = sy + 6;
+    var rr = 7, x = bx, y = by, w = tw, h = bh;
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y); ctx.lineTo(x + w - rr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr); ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr); ctx.quadraticCurveTo(x, y, x + rr, y); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    ctx.strokeStyle = rgba(f.color, 0.45); ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = f.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, bx + tw / 2, by + bh / 2 + 0.5);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
   function drawSequence(f) {
     if (!f.show) return;
-    var sc = evalScope(f);
     var b = worldBounds();
     var n0 = Math.max(1, Math.ceil(b.x0)), n1 = Math.min(600, Math.floor(b.x1));
-    if (n1 - n0 > 400) return;
-    for (var n = n0; n <= n1; n++) {
-      sc.n = n;
-      var y = f.compiled.evaluate(sc);
-      if (!isFinite(y) || Math.abs(y) > 1e7) continue;
-      var sy = toScreenY(y), sx = toScreenX(n);
-      if (sy < -20 || sy > H + 20) continue;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = f.color; ctx.fill();
-      ctx.lineWidth = 1.3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    var terms = computeSeqTerms(f, 600);
+    if (n1 >= n0 && n1 - n0 <= 400) {
+      for (var n = n0; n <= n1; n++) {
+        var y = terms[n];
+        if (!isFinite(y) || Math.abs(y) > 1e7) continue;
+        var sy = toScreenY(y), sx = toScreenX(n);
+        if (sy < -20 || sy > H + 20) continue;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = f.color; ctx.fill();
+        ctx.lineWidth = 1.3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      }
     }
+    var lim = seqLimitFromTerms(terms, 600);
+    if (lim !== null) drawSeqLimit(f, lim);
   }
 
   function traceSeg(a, b) {
@@ -714,6 +854,11 @@
     var cs = toScreen(c.c), rp = c.r * view.scale;
     ctx.beginPath(); ctx.arc(cs.x, cs.y, rp, 0, Math.PI * 2);
   }
+  function traceEllipse(g) {
+    var cs = toScreen(g.c);
+    ctx.beginPath();
+    ctx.ellipse(cs.x, cs.y, g.a * view.scale, g.b * view.scale, -g.angle, 0, Math.PI * 2);
+  }
   function tracePoly(pts) {
     var sp = [];
     for (var i = 0; i < pts.length; i++) { var p = ptOf(pts[i]); if (!p) return false; sp.push(toScreen(p)); }
@@ -733,6 +878,12 @@
       if (it.kind === 'circle') {
         var cg = circleGeom(it); if (!cg) continue;
         traceCircle(cg);
+        ctx.fillStyle = rgba(color, 0.035); ctx.fill();
+        if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
+        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+      } else if (it.kind === 'ellipse') {
+        var eg = ellipseGeom(it); if (!eg) continue;
+        traceEllipse(eg);
         ctx.fillStyle = rgba(color, 0.035); ctx.fill();
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
         ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
@@ -798,6 +949,10 @@
       var cg = circleGeom(it);
       return cg ? 'r = ' + fnum(cg.r) : '';
     }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it);
+      return eg ? 'a = ' + fnum(eg.a) + ', b = ' + fnum(eg.b) : '';
+    }
     if (it.kind === 'polygon') {
       var n = it.pts.length;
       if (n < 3) return '';
@@ -822,6 +977,12 @@
       var cg = circleGeom(it); if (!cg) return null;
       var sc = toScreen(cg.c);
       return { x: sc.x, y: sc.y - cg.r * view.scale - 12 };
+    }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it); if (!eg) return null;
+      var esc = toScreen(eg.c);
+      var eTop = eg.c.y + Math.hypot(eg.a * eg.uy, eg.b * eg.ux);
+      return { x: esc.x, y: toScreenY(eTop) - 12 };
     }
     if (it.kind === 'polygon') {
       var sx = 0, sy = 0, n = 0;
@@ -986,6 +1147,107 @@
     for (var i = 1; i < ang.length; i++) { var g = ang[i] - ang[i - 1]; if (g > maxGap) maxGap = g; }
     return { coverage: Math.PI * 2 - maxGap, maxGap: maxGap };
   }
+  function solveLinear(A0, b0) {
+    var n = b0.length, A = A0.map(function (row, i) { return row.concat([b0[i]]); });
+    for (var i = 0; i < n; i++) {
+      var piv = i;
+      for (var j = i + 1; j < n; j++) if (Math.abs(A[j][i]) > Math.abs(A[piv][i])) piv = j;
+      if (Math.abs(A[piv][i]) < 1e-12) return null;
+      var t = A[i]; A[i] = A[piv]; A[piv] = t;
+      for (var r = i + 1; r < n; r++) {
+        var f = A[r][i] / A[i][i];
+        for (var c = i; c <= n; c++) A[r][c] -= f * A[i][c];
+      }
+    }
+    var x = new Array(n);
+    for (var ii = n - 1; ii >= 0; ii--) {
+      var s = A[ii][n];
+      for (var kk = ii + 1; kk < n; kk++) s -= A[ii][kk] * x[kk];
+      x[ii] = s / A[ii][ii];
+    }
+    return x;
+  }
+  function fitEllipse(pts) {
+    var n = pts.length; if (n < 10) return null;
+    var mx = 0, my = 0, i;
+    for (i = 0; i < n; i++) { mx += pts[i].x; my += pts[i].y; }
+    mx /= n; my /= n;
+    var cxx = 0, cyy = 0, cxy = 0;
+    for (i = 0; i < n; i++) {
+      var dx = pts[i].x - mx, dy = pts[i].y - my;
+      cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
+    }
+    cxx /= n; cyy /= n; cxy /= n;
+    var tr = cxx + cyy, det = cxx * cyy - cxy * cxy;
+    var disc = Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    var l1 = tr / 2 + disc, l2 = tr / 2 - disc;
+    if (!(l2 > 1e-3) || !(l1 > l2)) return null;
+    var P = [mx, my, Math.sqrt(2 * l1), Math.sqrt(2 * l2), 0.5 * Math.atan2(2 * cxy, cxx - cyy)];
+
+    function residuals(par) {
+      var cx = par[0], cy = par[1], a = par[2], b = par[3], th = par[4];
+      var ct = Math.cos(th), st = Math.sin(th), out = new Array(n);
+      for (var q = 0; q < n; q++) {
+        var ex = pts[q].x - cx, ey = pts[q].y - cy;
+        var u = ex * ct + ey * st, v = -ex * st + ey * ct;
+        out[q] = Math.hypot(u / a, v / b) - 1;
+      }
+      return out;
+    }
+    function cost(res) { var s = 0; for (var q = 0; q < n; q++) s += res[q] * res[q]; return s / n; }
+
+    // Gauss-Newton refinement on radial residuals so hand strokes keep their real size.
+    var res = residuals(P), cur = cost(res);
+    for (var it = 0; it < 9; it++) {
+      var JtJ = [], Jtr = [], q, j;
+      for (j = 0; j < 5; j++) { JtJ.push([0, 0, 0, 0, 0]); Jtr.push(0); }
+      var deriv = [];
+      for (j = 0; j < 5; j++) {
+        var h = j < 2 ? 0.02 : j < 4 ? 0.02 : 2e-4;
+        var P2 = P.slice(); P2[j] += h;
+        if (!(P2[2] > 2) || !(P2[3] > 2)) { deriv.push(new Array(n).fill(0)); continue; }
+        var r2 = residuals(P2), dj = new Array(n);
+        for (q = 0; q < n; q++) dj[q] = (r2[q] - res[q]) / h;
+        deriv.push(dj);
+      }
+      for (j = 0; j < 5; j++) {
+        for (var k = 0; k <= j; k++) {
+          var sjk = 0;
+          for (q = 0; q < n; q++) sjk += deriv[j][q] * deriv[k][q];
+          JtJ[j][k] = sjk; JtJ[k][j] = sjk;
+        }
+        var sr = 0;
+        for (q = 0; q < n; q++) sr += deriv[j][q] * res[q];
+        Jtr[j] = -sr;
+      }
+      for (j = 0; j < 5; j++) JtJ[j][j] += 1e-6;
+      var step = solveLinear(JtJ, Jtr);
+      if (!step) break;
+      var Pn = P.map(function (v, idx) { return v + step[idx]; });
+      if (!(Pn[2] > 2) || !(Pn[3] > 2)) break;
+      var rn = residuals(Pn), cn = cost(rn);
+      if (!(cn < cur)) break;
+      P = Pn; res = rn; cur = cn;
+      if (Math.abs(step[2]) + Math.abs(step[3]) + Math.abs(step[0]) + Math.abs(step[1]) < 0.005) break;
+    }
+
+    var A = P[2], B = P[3];
+    if (B > A) { var sw = A; A = B; B = sw; P[4] += Math.PI / 2; }
+    var theta = P[4];
+    var ux = Math.cos(theta), uy = Math.sin(theta);
+    var err = 0, angs = [];
+    for (i = 0; i < n; i++) {
+      var fx = pts[i].x - P[0], fy = pts[i].y - P[1];
+      var u = fx * ux + fy * uy, v = -fx * uy + fy * ux;
+      var rt = Math.hypot(u / A, v / B);
+      err += (rt - 1) * (rt - 1);
+      angs.push(Math.atan2(v / B, u / A));
+    }
+    angs.sort(function (a, b) { return a - b; });
+    var maxGap = angs[0] + Math.PI * 2 - angs[angs.length - 1];
+    for (i = 1; i < angs.length; i++) { var g = angs[i] - angs[i - 1]; if (g > maxGap) maxGap = g; }
+    return { cx: P[0], cy: P[1], a: A, b: B, angle: theta, rms: Math.sqrt(err / n), coverage: Math.PI * 2 - maxGap, maxGap: maxGap };
+  }
   function fitLine(pts) {
     var n = pts.length; if (n < 3) return null;
     var mx = 0, my = 0, i;
@@ -1080,6 +1342,18 @@
     function corner(U, V) { return { x: U * ux + V * vx, y: U * uy + V * vy }; }
     return [corner(minU, minV), corner(maxU, minV), corner(maxU, maxV), corner(minU, maxV)];
   }
+  function polyRms(pts, verts) {
+    var n = pts.length, k = verts.length, sum = 0;
+    for (var i = 0; i < n; i++) {
+      var best = Infinity;
+      for (var e = 0; e < k; e++) {
+        var d = distPointSeg(pts[i], verts[e], verts[(e + 1) % k]);
+        if (d < best) best = d;
+      }
+      sum += best * best;
+    }
+    return Math.sqrt(sum / n);
+  }
   function recognize(raw) {
     if (!raw || raw.length < 4) return null;
     var pts = resample(raw, 2.5);
@@ -1111,21 +1385,35 @@
         return { type: 'line', x1: ln.x1, y1: ln.y1, x2: ln.x2, y2: ln.y2 };
       }
     }
-    // closed polygons
-    if (closed && L >= 60) {
-      var verts = rdpClosed(pts, Math.max(6, 0.026 * L));
-      var k = verts.length;
-      if (k === 3) return { type: 'poly', pts: verts };
-      if (k === 4) {
-        var ok = true;
-        for (var j = 0; j < 4; j++) {
-          var a = angleAt(verts[(j + 3) % 4], verts[j], verts[(j + 1) % 4]);
-          if (a < 62 || a > 118) { ok = false; break; }
+    // closed shapes: clean polygon corners vs smooth ellipse
+    if (closed) {
+      var verts = L >= 60 ? rdpClosed(pts, Math.max(6, 0.026 * L)) : null;
+      var k = verts ? verts.length : 0;
+      var cand = fitEllipse(pts);
+      var el = null, elPx = Infinity;
+      if (cand && cand.a >= 12 && cand.b >= 8) {
+        var ratioBA = cand.b / cand.a;
+        if (ratioBA >= 0.2 && ratioBA <= 0.9 && cand.rms <= 0.11 && cand.coverage >= 4.9 && cand.maxGap <= 1.1) {
+          el = cand;
+          elPx = cand.rms * Math.min(cand.a, cand.b);
         }
-        if (ok) return { type: 'rect', pts: buildRect(verts, pts) };
+      }
+      if (k >= 3 && k <= 7) {
+        var pErr = polyRms(pts, verts);
+        if (el && elPx < pErr * 0.75) return { type: 'ellipse', cx: el.cx, cy: el.cy, a: el.a, b: el.b, angle: el.angle };
+        if (k === 3) return { type: 'poly', pts: verts };
+        if (k === 4) {
+          var ok = true;
+          for (var j = 0; j < 4; j++) {
+            var a = angleAt(verts[(j + 3) % 4], verts[j], verts[(j + 1) % 4]);
+            if (a < 62 || a > 118) { ok = false; break; }
+          }
+          if (ok) return { type: 'rect', pts: buildRect(verts, pts) };
+          return { type: 'poly', pts: verts };
+        }
         return { type: 'poly', pts: verts };
       }
-      if (k >= 5 && k <= 7) return { type: 'poly', pts: verts };
+      if (el) return { type: 'ellipse', cx: el.cx, cy: el.cy, a: el.a, b: el.b, angle: el.angle };
     }
     return null;
   }
@@ -1137,6 +1425,12 @@
       var out = [];
       for (var k = 0; k <= 64; k++) { var a = k / 64 * Math.PI * 2; out.push({ x: c.c.x + Math.cos(a) * c.r, y: c.c.y + Math.sin(a) * c.r }); }
       return out;
+    }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it); if (!eg) return null;
+      var eout = [];
+      for (var q = 0; q <= 64; q++) eout.push(ellipsePoint(eg, q / 64 * Math.PI * 2));
+      return eout;
     }
     if (it.kind === 'polygon') {
       var ps = [];
@@ -1175,6 +1469,16 @@
       created = addItem({ kind: 'circle', p1: pc.id, p2: pr.id, color: ACCENT });
       fxItem = created;
       msg = '已规整为圆 · r = ' + fnum(rw);
+    } else if (rec.type === 'ellipse') {
+      var ew = toWorld({ x: rec.cx, y: rec.cy });
+      var aw = rec.a / view.scale, bw2 = rec.b / view.scale;
+      var eang = -rec.angle;
+      var epc = addItem({ kind: 'point', x: ew.x, y: ew.y, dep: null, color: ACCENT });
+      var epa = addItem({ kind: 'point', x: ew.x + Math.cos(eang) * aw, y: ew.y + Math.sin(eang) * aw, dep: null, color: ACCENT });
+      var epb = addItem({ kind: 'point', x: ew.x - Math.sin(eang) * bw2, y: ew.y + Math.cos(eang) * bw2, dep: null, color: ACCENT });
+      created = addItem({ kind: 'ellipse', p1: epc.id, p2: epa.id, p3: epb.id, color: ACCENT });
+      fxItem = created;
+      msg = '已规整为椭圆 · a = ' + fnum(aw) + ', b = ' + fnum(bw2);
     } else if (rec.type === 'line') {
       var a = addItem({ kind: 'point', x: toWorld({ x: rec.x1, y: rec.y1 }).x, y: toWorld({ x: rec.x1, y: rec.y1 }).y, dep: null, color: ACCENT });
       var b = addItem({ kind: 'point', x: toWorld({ x: rec.x2, y: rec.y2 }).x, y: toWorld({ x: rec.x2, y: rec.y2 }).y, dep: null, color: ACCENT });
@@ -1271,7 +1575,7 @@
 
   var HINTS = {
     move: '拖动空白平移 · 双指缩放 · 拖动点改变图形',
-    pen: '手绘：圆 / 线段 / 矩形 / 三角形（抬笔自动规整）',
+    pen: '手绘：圆 / 椭圆 / 线段 / 矩形 / 三角形（抬笔自动规整）',
     point: '点空白处加点；点在线 / 圆上吸附为可拖动点；点在函数曲线上可沿曲线滑动',
     segment: '依次点两个点（空白处会自动新建点）',
     line: '依次点两个点，生成一条直线',
@@ -1434,11 +1738,10 @@
     return row;
   }
   function evalTerms(f, count) {
-    var sc = evalScope(f);
+    var terms = computeSeqTerms(f, Math.max(count, 5));
     var out = [];
     for (var n = 1; n <= count; n++) {
-      sc.n = n;
-      var y = f.compiled.evaluate(sc);
+      var y = terms[n];
       out.push('a' + n + '=' + (isFinite(y) ? (Math.round(y * 1000) / 1000) : '—'));
     }
     return out.join('   ');
@@ -1478,6 +1781,24 @@
     for (var i = 0; i < f.params.length; i++) {
       card.appendChild(paramRow(f.params[i], f));
     }
+    if (f.kind === 'seq' && f.compiled && f.compiled.recursive && Array.isArray(f.init) && f.init.length) {
+      var irow = el('div', 'initrow');
+      for (var k = 0; k < f.init.length; k++) {
+        (function (kk) {
+          irow.appendChild(el('label', null, 'a' + (kk + 1) + '='));
+          var inp = document.createElement('input');
+          inp.type = 'number'; inp.step = 'any'; inp.value = f.init[kk];
+          inp.title = '第 ' + (kk + 1) + ' 项初值';
+          inp.addEventListener('input', function () {
+            var v = parseFloat(inp.value);
+            if (isFinite(v)) { f.init[kk] = v; updateSeqMeta(f); schedule(); }
+          });
+          inp.addEventListener('change', function () { persist(); });
+          irow.appendChild(inp);
+        })(k);
+      }
+      card.appendChild(irow);
+    }
     if (f.kind === 'seq') {
       var meta = el('div', 'smeta', '');
       f._metaEl = meta;
@@ -1509,14 +1830,53 @@
     renderFnList(); afterChange();
     return f;
   }
+  function parseSeqInput(raw) {
+    var src = preprocess(raw);
+    var init = [], formula = src;
+    var semi = src.indexOf(';');
+    if (semi > 0) {
+      var head = src.slice(0, semi), tail = src.slice(semi + 1).trim();
+      if (/a\s*\d+\s*=/.test(head)) {
+        var re = /a\s*(\d+)\s*=\s*(-?\d+(?:\.\d+)?)/g, m;
+        while ((m = re.exec(head))) {
+          var idx = parseInt(m[1], 10);
+          if (idx >= 1 && idx <= 6) init[idx - 1] = parseFloat(m[2]);
+        }
+        for (var i = 0; i < init.length; i++) if (init[i] === undefined) init[i] = 1;
+        formula = tail;
+      }
+    }
+    return { formula: formula, init: init };
+  }
+  function maxSeqLag(compiled) {
+    var lag = 0;
+    function walk(node) {
+      if (!node || typeof node !== 'object') return;
+      if (node.t === 'seqref') {
+        var arg = node.a, d = 0;
+        if (arg && arg.t === 'bin' && arg.op === '-' && arg.a && arg.a.t === 'var') d = (arg.b && arg.b.t === 'num') ? arg.b.v : 0;
+        if (d > lag) lag = d;
+        walk(node.a);
+        return;
+      }
+      if (node.a) walk(node.a);
+      if (node.b) walk(node.b);
+    }
+    walk(compiled.ast);
+    return lag;
+  }
   function addSequence(expr) {
+    var parsed = parseSeqInput(expr);
     var c;
-    try { c = compileExpr(expr, 'n'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
+    try { c = compileExpr(parsed.formula, 'n'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
+    var init = parsed.init.slice();
+    var lag = c.recursive ? Math.max(1, maxSeqLag(c)) : 0;
+    if (c.recursive) { while (init.length < lag) init.push(1); }
     pushHistory();
     var f = {
-      id: nid('s'), kind: 'seq', expr: preprocess(expr), color: COLORS[(scene.seqs.length + 3) % COLORS.length], show: true,
+      id: nid('s'), kind: 'seq', expr: preprocess(parsed.formula), color: COLORS[(scene.seqs.length + 3) % COLORS.length], show: true,
       params: c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }),
-      compiled: c
+      compiled: c, init: c.recursive ? init : [], lag: lag
     };
     scene.seqs.push(f);
     renderSeqList(); afterChange();
@@ -1774,6 +2134,7 @@
         kinds: scene.items.map(function (i) { return i.kind + (i.dep ? ':' + i.dep : ''); }),
         funcs: scene.funcs.map(function (f) { return f.expr; }),
         seqs: scene.seqs.map(function (f) { return f.expr; }),
+        limits: scene.seqs.map(function (f) { return seqLimitFromTerms(computeSeqTerms(f, 600), 600); }),
         view: { cx: view.cx, cy: view.cy, scale: view.scale },
         selection: selection,
         tool: tool,
@@ -1786,6 +2147,7 @@
     setTool: setTool,
     setMeasure: function (on) { showMeasures = !!on; var b = $('#measureBtn'); if (b) b.classList.toggle('on', showMeasures); schedule(); },
     exportDataUrl: function () { return cv.toDataURL('image/png'); },
+    seqFirst: function (idx, count) { var f = scene.seqs[idx]; if (!f) return []; var n = Math.max(1, count || 5); return computeSeqTerms(f, n).slice(1, n + 1); },
     measureSelected: function () { var it = selection ? getItem(selection) : null; return { text: it ? measureText(it) : '', anchor: it ? measureAnchor(it) : null }; },
     undo: undo,
     redo: redo,
