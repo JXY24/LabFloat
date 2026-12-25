@@ -44,8 +44,11 @@
   var BG = '#fbfcff';
   var LS_KEY = 'labfloat.mathboard.v1';
   var MEASURE_KEY = 'labfloat.mathboard.measures';
+  var LABEL_KEY = 'labfloat.mathboard.labels';
   var showMeasures = false;
   try { showMeasures = localStorage.getItem(MEASURE_KEY) === '1'; } catch (_) {}
+  var showLabels = true;
+  try { if (localStorage.getItem(LABEL_KEY) === '0') showLabels = false; } catch (_) {}
 
   /* ============================== state ============================== */
   var scene = { items: [], funcs: [], seqs: [], nextId: 1, map: new Map() };
@@ -56,7 +59,21 @@
   var xfMode = 'translate', xfAngle = 90, xfK = 2;
   var mode3d = false;
   var three = { shape: 'cube', yaw: 0.65, pitch: -0.42, zoom: 1, auto: true };
-  var threeDrag = null;
+  var threeDrag = null, threePinch = null;
+  var eraserStroke = null;
+  var clearArmedUntil = 0, clearTimer = 0;
+  var toolMenuOpen = false;
+  var toastActFn = null;
+  var KEY_TOOLS = { v: 'move', p: 'pen', e: 'eraser', t: 'point', s: 'segment', l: 'line', c: 'circle', g: 'polygon' };
+  var TOOL_MENU = [
+    { tool: 'midpoint', name: '中点', desc: '点一条线段，或依次点两个点' },
+    { tool: 'intersect', name: '交点', desc: '依次点两个对象（线 / 线段 / 圆 / 椭圆）' },
+    { tool: 'perp', name: '垂线', desc: '先点一条线，再点一个点' },
+    { tool: 'para', name: '平行线', desc: '先点一条线，再点一个点' },
+    { tool: 'xform', name: '变换', desc: '平移 / 轴对称 / 旋转 / 位似' },
+    { tool: 'conic', name: '圆锥曲线', desc: '焦点 + 准线 + 离心率 e' },
+    { tool: 'locus', name: '轨迹', desc: '动点随驱动点滑动留下的轨迹' }
+  ];
   var hist = [], future = [];
   var fx = null;
   var stroke = null;
@@ -1160,8 +1177,28 @@
     for (var k = 1; k < sp.length; k++) ctx.lineTo(sp[k].x, sp[k].y);
     ctx.closePath(); return true;
   }
+  function pointLabelMap() {
+    var map = {}, idx = 0;
+    for (var i = 0; i < scene.items.length; i++) {
+      var it = scene.items[i];
+      if (it.kind !== 'point' || !isFinite(it.x) || !isFinite(it.y)) continue;
+      if (!curvePointVisible(it)) continue;
+      map[it.id] = idx < 26 ? String.fromCharCode(65 + idx) : ('P' + (idx + 1));
+      idx++;
+    }
+    return map;
+  }
+  function drawPointLabel(sp, name) {
+    ctx.font = '700 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+    ctx.strokeText(name, sp.x + 9, sp.y - 9);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillText(name, sp.x + 9, sp.y - 9);
+  }
   function drawItems() {
     var i, it;
+    var labelMap = showLabels ? pointLabelMap() : null;
     for (i = 0; i < scene.items.length; i++) {
       it = scene.items[i];
       if (it.kind === 'point' || it.kind === 'ink') continue;
@@ -1251,6 +1288,7 @@
         ctx.fillStyle = '#ffffff'; ctx.fill();
         ctx.lineWidth = 2.4; ctx.strokeStyle = color2; ctx.stroke();
       }
+      if (labelMap && labelMap[it.id]) drawPointLabel(sp2, labelMap[it.id]);
     }
   }
   /* ============================== measurement badges ============================== */
@@ -1357,11 +1395,19 @@
     var pal = $('#palette');
     if (!pal) return;
     var it = selection ? getItem(selection) : null;
-    pal.hidden = !it;
-    if (!it) return;
+    pal.hidden = !it || mode3d;
+    if (!it || mode3d) return;
     var cur = it.color || (it.kind === 'ink' ? INK : ACCENT);
     var dots = pal.querySelectorAll('.pdot');
     for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('cur', dots[i].dataset.color === cur);
+    var an = selectionAnchorScreen(it);
+    if (!an) return;
+    var bw = pal.offsetWidth || 280, bh = pal.offsetHeight || 40;
+    var x = clamp(an.x - bw / 2, 8, Math.max(8, W - bw - 8));
+    var y = an.y - bh - 26;
+    if (y < 58) y = clamp(an.y + 28, 58, Math.max(58, H - bh - 74));
+    pal.style.left = Math.round(x) + 'px';
+    pal.style.top = Math.round(y) + 'px';
   }
   function setSelectedColor(color) {
     if (!selection) return;
@@ -1505,6 +1551,8 @@
     var btn = $('#threeBtn'); if (btn) btn.classList.add('on');
     document.body.classList.add('mode-3d');
     var hint = $('#hint'); if (hint) hint.textContent = '';
+    closeToolMenu();
+    syncToolButtons();
     schedule();
   }
   function exit3D() {
@@ -1513,6 +1561,7 @@
     var tb = $('#threeBar'); if (tb) tb.hidden = true;
     var btn = $('#threeBtn'); if (btn) btn.classList.remove('on');
     document.body.classList.remove('mode-3d');
+    syncToolButtons();
     updateHint(); updateEmpty(); schedule();
   }
   function toggle3D() { if (mode3d) exit3D(); else enter3D(); }
@@ -2018,7 +2067,25 @@
     selection = null; pending.points = []; pending.objs = []; fx = null;
     renderFnList(); renderSeqList();
     afterChange();
-    toast('已清空画板', 1100);
+    toast('已清空画板', 4500, '撤销', function () { undo(); });
+  }
+  function requestClear() {
+    var btn = $('#clearBtn'); if (!btn) { clearAll(); return; }
+    var now = Date.now();
+    if (clearArmedUntil && now < clearArmedUntil) {
+      clearTimeout(clearTimer); clearArmedUntil = 0;
+      btn.classList.remove('armed'); btn.textContent = '清空';
+      clearAll();
+      return;
+    }
+    clearArmedUntil = now + 2600;
+    btn.classList.add('armed'); btn.textContent = '再点确认';
+    toast('再点一次「清空」确认；清空后 4 秒内可点撤销', 2200);
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(function () {
+      clearArmedUntil = 0;
+      btn.classList.remove('armed'); btn.textContent = '清空';
+    }, 2600);
   }
   function pickOrCreatePoint(s, w) {
     var near = hitPoint(s, 24);
@@ -2049,7 +2116,8 @@
     para: '先点一条线，再点一个点',
     conic: '先点焦点（空白处会新建点），再点一条直线或线段作为准线',
     locus: '先点轨迹上的动点，再点驱动它的可滑动点',
-    xform: '先定义变换：平移向量 / 对称轴 / 中心'
+    xform: '先定义变换：平移向量 / 对称轴 / 中心',
+    eraser: '橡皮擦：按住拖动，整笔擦除笔迹 / 图形 / 点（可选色块与删除按钮改单个）'
   };
   function updateXformBar() {
     var bar = $('#xformBar'); if (!bar) return;
@@ -2063,14 +2131,86 @@
     var ki = $('#xfK'); if (ki && document.activeElement !== ki) ki.value = String(xfK);
     if (tool === 'xform') updateHint();
   }
+  function syncToolButtons() {
+    var btns = document.querySelectorAll('.tbtn[data-tool]');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', !mode3d && btns[i].dataset.tool === tool);
+    var activeName = '';
+    for (var k = 0; k < TOOL_MENU.length; k++) if (TOOL_MENU[k].tool === tool) activeName = TOOL_MENU[k].name;
+    var more = $('#moreToolsBtn');
+    if (more) {
+      more.classList.toggle('active', toolMenuOpen || !!activeName);
+      more.textContent = activeName ? ('更多：' + activeName + ' ▾') : '更多 ▾';
+      more.setAttribute('aria-expanded', toolMenuOpen ? 'true' : 'false');
+    }
+    var items = document.querySelectorAll('#toolMenu .tmenu-item');
+    for (var j = 0; j < items.length; j++) items[j].classList.toggle('on', items[j].dataset.tool === tool);
+  }
+  function closeToolMenu() {
+    if (!toolMenuOpen) return;
+    toolMenuOpen = false;
+    var tm = $('#toolMenu'); if (tm) tm.hidden = true;
+    document.body.classList.remove('tool-menu-open');
+    syncToolButtons();
+  }
+  function openToolMenu() {
+    var tm = $('#toolMenu'); if (!tm) return;
+    closePopoverMenusFor(tm);
+    toolMenuOpen = true; tm.hidden = false;
+    document.body.classList.add('tool-menu-open');
+    syncToolButtons();
+  }
+  function closePopoverMenusFor(except) { if (except) return; }
+  function resetView2D() {
+    view.cx = 0; view.cy = 0; view.scale = 64;
+    schedule();
+    toast('视图已复位到原点（100%）', 1200);
+  }
+  function eraseAt(s, r) {
+    var target = hitPoint(s, r + 4) || hitShape(s, r);
+    if (!target || target.kind === 'xform') return false;
+    pushHistory();
+    removeWithDependents(target.id);
+    rebuildMap();
+    if (selection && !scene.map.get(selection)) selection = null;
+    afterChange();
+    return true;
+  }
+  function selectionAnchorScreen(it) {
+    if (!it) return null;
+    if (it.kind === 'point') return isFinite(it.x) && isFinite(it.y) ? toScreen(it) : null;
+    if (it.kind === 'segment') {
+      var a = ptOf(it.p1), b = ptOf(it.p2); if (!a || !b) return null;
+      var sa = toScreen(a), sb = toScreen(b);
+      return { x: (sa.x + sb.x) / 2, y: (sa.y + sb.y) / 2 };
+    }
+    if (it.kind === 'circle') { var cg = circleGeom(it); return cg ? toScreen(cg.c) : null; }
+    if (it.kind === 'ellipse') { var eg = ellipseGeom(it); return eg ? toScreen(eg.c) : null; }
+    if (it.kind === 'line') {
+      var g = lineGeom(it); if (!g) return null;
+      var L2 = g.d.x * g.d.x + g.d.y * g.d.y; if (L2 < 1e-12) return null;
+      var t = ((view.cx - g.a.x) * g.d.x + (view.cy - g.a.y) * g.d.y) / L2;
+      return toScreen({ x: g.a.x + t * g.d.x, y: g.a.y + t * g.d.y });
+    }
+    if (it.kind === 'polygon') {
+      var sx = 0, sy = 0, n = 0;
+      for (var i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (!p) continue; var sp = toScreen(p); sx += sp.x; sy += sp.y; n++; }
+      return n ? { x: sx / n, y: sy / n } : null;
+    }
+    if (it.kind === 'conic') { var cg2 = conicGeom(it); return cg2 ? toScreen(conicVertexWorld(cg2)) : null; }
+    if (it.kind === 'locus') return it.pts && it.pts.length ? toScreen(it.pts[Math.floor(it.pts.length / 2)]) : null;
+    if (it.kind === 'ink') return it.pts && it.pts.length ? toScreen(it.pts[Math.floor(it.pts.length / 2)]) : null;
+    return null;
+  }
   function setTool(t) {
     tool = t; pending.points = []; pending.objs = []; pending.xf = null;
     if (mode3d) exit3D();
-    var btns = document.querySelectorAll('.tbtn[data-tool]');
-    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.tool === t);
-    document.body.className = 'tool-' + t + (scene.items.length + scene.funcs.length + scene.seqs.length ? ' has-content' : '');
+    closeToolMenu();
+    var cls = 'tool-' + t + (scene.items.length + scene.funcs.length + scene.seqs.length ? ' has-content' : '');
+    if (document.body.classList.contains('touch-board')) cls += ' touch-board';
+    document.body.className = cls;
     var xb = $('#xformBar'); if (xb) xb.hidden = t !== 'xform';
     if (t === 'xform') updateXformBar();
+    syncToolButtons();
     updateHint();
     schedule();
   }
@@ -2398,11 +2538,14 @@
           var inp = document.createElement('input');
           inp.type = 'number'; inp.step = 'any'; inp.value = f.init[kk];
           inp.title = '第 ' + (kk + 1) + ' 项初值';
+          var initBusy = false;
+          inp.addEventListener('pointerdown', function () { if (!initBusy) { pushHistory(); initBusy = true; } });
+          inp.addEventListener('keydown', function () { if (!initBusy) { pushHistory(); initBusy = true; } });
           inp.addEventListener('input', function () {
             var v = parseFloat(inp.value);
             if (isFinite(v)) { f.init[kk] = v; updateSeqMeta(f); schedule(); }
           });
-          inp.addEventListener('change', function () { persist(); });
+          inp.addEventListener('change', function () { initBusy = false; persist(); });
           irow.appendChild(inp);
         })(k);
       }
@@ -2594,8 +2737,14 @@
   }
 
   var toastTimer = 0;
-  function toast(msg, ms) {
-    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  function toast(msg, ms, actLabel, actFn) {
+    var t = $('#toast'), tx = $('#toastText'), act = $('#toastAct');
+    if (tx) tx.textContent = msg; else t.textContent = msg;
+    if (act) {
+      if (actLabel) { act.hidden = false; act.textContent = actLabel; toastActFn = actFn || null; }
+      else { act.hidden = true; act.textContent = ''; toastActFn = null; }
+    }
+    t.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 1500);
   }
@@ -2656,10 +2805,17 @@
   cv.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     var s = evPos(e);
+    if (toolMenuOpen) closeToolMenu();
     if (mode3d) {
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
-      threeDrag = { id: e.pointerId, x: s.x, y: s.y };
+      if (pointers.size === 2) {
+        var arrP = Array.from(pointers.values());
+        threePinch = { d0: Math.max(1, Math.hypot(arrP[0].x - arrP[1].x, arrP[0].y - arrP[1].y)), zoom0: three.zoom };
+        threeDrag = null;
+      } else if (pointers.size === 1) {
+        threeDrag = { id: e.pointerId, x: s.x, y: s.y };
+      }
       schedule();
       return;
     }
@@ -2675,6 +2831,11 @@
       return;
     }
     if (pointers.size > 2) return;
+    if (tool === 'eraser') {
+      eraserStroke = { id: e.pointerId };
+      eraseAt(s, e.pointerType === 'touch' ? 26 : 18);
+      return;
+    }
     if (tool === 'pen') { startStroke(e, s); return; }
     if (tool === 'move') {
       var p = hitPoint(s, e.pointerType === 'touch' ? 24 : 18);
@@ -2692,6 +2853,13 @@
     var s = evPos(e);
     if (pointers.has(e.pointerId)) { var pp = pointers.get(e.pointerId); pp.x = s.x; pp.y = s.y; }
     if (mode3d) {
+      if (pointers.size >= 2 && threePinch) {
+        var arr3 = Array.from(pointers.values());
+        var d3 = Math.max(1, Math.hypot(arr3[0].x - arr3[1].x, arr3[0].y - arr3[1].y));
+        three.zoom = clamp(threePinch.zoom0 * d3 / threePinch.d0, 0.5, 2.6);
+        schedule();
+        return;
+      }
       if (!threeDrag || threeDrag.id !== e.pointerId) return;
       var dx3 = s.x - threeDrag.x, dy3 = s.y - threeDrag.y;
       threeDrag.x = s.x; threeDrag.y = s.y;
@@ -2702,6 +2870,10 @@
     }
     if (gesture) { if (pointers.size >= 2) updateGesture(); return; }
     if (!pointers.has(e.pointerId)) return;
+    if (eraserStroke && eraserStroke.id === e.pointerId) {
+      eraseAt(s, e.pointerType === 'touch' || e.pointerType === 'pen' ? 24 : 18);
+      return;
+    }
     if (ignoreUntilEmpty) return;
     if (stroke && stroke.pointerId === e.pointerId) {
       var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
@@ -2736,9 +2908,16 @@
     if (mode3d) {
       if (threeDrag && threeDrag.id === e.pointerId) threeDrag = null;
       pointers.delete(e.pointerId);
+      if (pointers.size < 2) threePinch = null;
+      if (pointers.size === 1 && !threeDrag) {
+        var left = Array.from(pointers.entries())[0];
+        if (left) threeDrag = { id: Number(left[0]), x: left[1].x, y: left[1].y };
+      }
+      schedule();
       return;
     }
     pointers.delete(e.pointerId);
+    if (eraserStroke && eraserStroke.id === e.pointerId) { eraserStroke = null; persist(); schedule(); return; }
     if (gesture) {
       if (pointers.size < 2) {
         gesture = null;
@@ -2828,14 +3007,22 @@
       tAuto.classList.toggle('on', three.auto);
       schedule();
     });
-    cv.addEventListener('dblclick', function () {
-      if (!mode3d) return;
-      three.yaw = 0.65; three.pitch = -0.42; three.zoom = 1; schedule();
+    cv.addEventListener('dblclick', function (e) {
+      if (mode3d) { three.yaw = 0.65; three.pitch = -0.42; three.zoom = 1; schedule(); return; }
+      if (tool !== 'move') return;
+      var ds = evPos(e);
+      if (!hitPoint(ds, 20) && !hitShape(ds, 16)) resetView2D();
     });
     $('#undoBtn').addEventListener('click', undo);
     $('#redoBtn').addEventListener('click', redo);
     $('#delBtn').addEventListener('click', deleteSelected);
-    $('#clearBtn').addEventListener('click', clearAll);
+    $('#clearBtn').addEventListener('click', requestClear);
+    var tAct = $('#toastAct');
+    if (tAct) tAct.addEventListener('click', function () {
+      var fn = toastActFn; toastActFn = null; tAct.hidden = true;
+      var tt = $('#toast'); if (tt) tt.classList.remove('show');
+      if (fn) fn();
+    });
     $('#panelBtn').addEventListener('click', function () { openPanel(); });
     $('#panelClose').addEventListener('click', function () { openPanel(false); });
     var mBtn = $('#measureBtn');
@@ -2851,6 +3038,38 @@
     }
     var eBtn = $('#exportBtn');
     if (eBtn) eBtn.addEventListener('click', exportPng);
+    var lBtn = $('#labelBtn');
+    if (lBtn) {
+      lBtn.classList.toggle('on', showLabels);
+      lBtn.addEventListener('click', function () {
+        showLabels = !showLabels;
+        lBtn.classList.toggle('on', showLabels);
+        try { localStorage.setItem(LABEL_KEY, showLabels ? '1' : '0'); } catch (_) {}
+        toast(showLabels ? '已显示点的字母标签（A、B、C…）' : '已隐藏点的字母标签', 1400);
+        schedule();
+      });
+    }
+    var vr = $('#viewReset');
+    if (vr) vr.addEventListener('click', resetView2D);
+    var tBk = $('#threeBack');
+    if (tBk) tBk.addEventListener('click', function () { exit3D(); });
+    var moreBtn = $('#moreToolsBtn'), tm = $('#toolMenu');
+    if (tm) {
+      tm.textContent = '';
+      TOOL_MENU.forEach(function (def) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'tmenu-item'; b.dataset.tool = def.tool; b.setAttribute('role', 'menuitem');
+        b.appendChild(el('b', null, def.name));
+        b.appendChild(el('span', null, def.desc));
+        b.addEventListener('click', function () { closeToolMenu(); setTool(def.tool); });
+        tm.appendChild(b);
+      });
+      tm.appendChild(el('div', 'tmenu-foot', '快捷键：V 移动 · P 手绘 · E 橡皮 · T 点 · S 线段 · L 直线 · C 圆 · G 多边形 · Esc 取消 / 结束 · Ctrl+Z 撤销'));
+    }
+    if (moreBtn) moreBtn.addEventListener('click', function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      if (toolMenuOpen) closeToolMenu(); else openToolMenu();
+    });
     var pal = $('#palette');
     if (pal) {
       pal.textContent = '';
@@ -2863,6 +3082,11 @@
           pal.appendChild(dot);
         })(COLORS[ci]);
       }
+      var sep = document.createElement('span'); sep.className = 'pal-sep'; pal.appendChild(sep);
+      var pdel = document.createElement('button');
+      pdel.type = 'button'; pdel.className = 'pdel'; pdel.id = 'pdelBtn'; pdel.textContent = '删除'; pdel.title = '删除选中对象（Delete）';
+      pdel.addEventListener('click', function () { deleteSelected(); });
+      pal.appendChild(pdel);
     }
     $('#fnAdd').addEventListener('click', function () {
       var inp = $('#fnInput'); var v = inp.value.trim();
@@ -2885,6 +3109,8 @@
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       var key = (e.key || '').toLowerCase();
+      if (key === 'escape' && toolMenuOpen) { e.preventDefault(); closeToolMenu(); return; }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !mode3d && KEY_TOOLS[key]) { e.preventDefault(); setTool(KEY_TOOLS[key]); return; }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
@@ -2898,6 +3124,15 @@
 
   /* ============================== init & API ============================== */
   function init() {
+    try {
+      if (/[?&]__touch=1/.test(location.search) || (window.matchMedia && window.matchMedia('(any-pointer: coarse)').matches)) {
+        document.body.classList.add('touch-board');
+      }
+    } catch (_) {}
+    window.addEventListener('message', function (ev) {
+      var d = ev.data;
+      if (d && d.source === 'labfloat-host' && d.type === 'touch') document.body.classList.toggle('touch-board', !!d.on);
+    });
     bindUI();
     sizeCanvas();
     setTool('move');
@@ -2919,6 +3154,7 @@
         selection: selection,
         tool: tool,
         measures: showMeasures,
+        labels: showLabels,
         curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; }),
         conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
         loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),

@@ -817,7 +817,8 @@
       return;
     }
     state.pendingLoad = true;
-    dom.frame.src = `${res.url}${res.url.includes('?') ? '&' : '?'}__lf=${Date.now()}`;
+    const touchParam = state.snap && state.snap.touchMode ? 1 : 0;
+    dom.frame.src = `${res.url}${res.url.includes('?') ? '&' : '?'}__lf=${Date.now()}&__touch=${touchParam}`;
     state.loadingTimer = setTimeout(() => {
       if (seq !== state.loadSeq || !state.pendingLoad) return;
       showLoadError('数学画板载入超时，请点击“重新加载”重试。', '数学画板暂时打不开');
@@ -967,6 +968,9 @@
       dom.btnMathBoard.hidden = !showBoard;
       dom.btnMathBoard.classList.toggle('is-active', board);
       dom.btnMathBoard.setAttribute('aria-pressed', board ? 'true' : 'false');
+    }
+    if (board && dom.frame && dom.frame.contentWindow) {
+      try { dom.frame.contentWindow.postMessage({ source: 'labfloat-host', type: 'touch', on: !!s.touchMode }, '*'); } catch (_) { /* ignore */ }
     }
 
     if (s.mode === 'icon') {

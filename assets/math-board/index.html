@@ -22,6 +22,7 @@
       <button class="hbtn" id="delBtn" type="button" title="删除选中对象">删除</button>
       <button class="hbtn" id="clearBtn" type="button" title="清空画板">清空</button>
       <button class="hbtn" id="measureBtn" type="button" title="显示所有图形的长度 / 半径 / 面积">标注</button>
+      <button class="hbtn" id="labelBtn" type="button" title="显示 / 隐藏点的字母标签（A、B、C…）">字母</button>
       <button class="hbtn" id="exportBtn" type="button" title="导出当前画板为 PNG 图片">导出</button>
       <button class="hbtn primary" id="panelBtn" type="button" title="函数、数列与圆锥曲线">函数 / 曲线</button>
     </div>
@@ -36,7 +37,7 @@
     </div>
 
     <div id="hint"></div>
-    <div id="toast"></div>
+    <div id="toast"><span id="toastText"></span><button id="toastAct" type="button" hidden></button></div>
 
     <div id="palette" aria-label="选中对象颜色" hidden></div>
 
@@ -62,25 +63,31 @@
       <button type="button" class="xm" data-shape="sphere">球</button>
       <span class="threeSep"></span>
       <button type="button" class="xm on" id="threeAuto">自动旋转</button>
+      <button type="button" class="xm back" id="threeBack">返回 2D ✕</button>
     </div>
 
     <div id="toolbar" role="toolbar" aria-label="画板工具">
       <button class="tbtn active" data-tool="move" type="button">移动</button>
-      <button class="tbtn" data-tool="pen" type="button">手绘</button>
-      <button class="tbtn" data-tool="point" type="button">点</button>
-      <button class="tbtn" data-tool="segment" type="button">线段</button>
-      <button class="tbtn" data-tool="line" type="button">直线</button>
-      <button class="tbtn" data-tool="circle" type="button">圆</button>
-      <button class="tbtn" data-tool="polygon" type="button">多边形</button>
-      <button class="tbtn" data-tool="midpoint" type="button">中点</button>
-      <button class="tbtn" data-tool="intersect" type="button">交点</button>
-      <button class="tbtn" data-tool="perp" type="button">垂线</button>
-      <button class="tbtn" data-tool="para" type="button">平行线</button>
-      <button class="tbtn" data-tool="xform" type="button">变换</button>
-      <button class="tbtn" data-tool="conic" type="button">圆锥曲线</button>
-      <button class="tbtn" data-tool="locus" type="button">轨迹</button>
+      <button class="tbtn" data-tool="pen" type="button" title="手绘（P）">手绘</button>
+      <button class="tbtn" data-tool="eraser" type="button" title="橡皮擦：整笔 / 整个对象擦除（E）">橡皮</button>
+      <button class="tbtn" data-tool="point" type="button" title="点（T）">点</button>
+      <button class="tbtn" data-tool="segment" type="button" title="线段（S）">线段</button>
+      <button class="tbtn" data-tool="line" type="button" title="直线（L）">直线</button>
+      <button class="tbtn" data-tool="circle" type="button" title="圆（C）">圆</button>
+      <button class="tbtn" data-tool="polygon" type="button" title="多边形（G）">多边形</button>
+      <button class="tbtn sec" data-tool="midpoint" type="button">中点</button>
+      <button class="tbtn sec" data-tool="intersect" type="button">交点</button>
+      <button class="tbtn sec" data-tool="perp" type="button">垂线</button>
+      <button class="tbtn sec" data-tool="para" type="button">平行线</button>
+      <button class="tbtn sec" data-tool="xform" type="button">变换</button>
+      <button class="tbtn sec" data-tool="conic" type="button">圆锥曲线</button>
+      <button class="tbtn sec" data-tool="locus" type="button">轨迹</button>
       <button class="tbtn" id="threeBtn" type="button" title="进入 / 退出 3D 立体视图">3D 视图</button>
+      <button class="tbtn" id="moreToolsBtn" type="button" title="更多构造工具（中点 / 交点 / 变换 / 圆锥曲线 / 轨迹）" aria-haspopup="menu" aria-expanded="false">更多 ▾</button>
     </div>
+
+    <button id="viewReset" type="button" title="复位视图：回到原点、100% 缩放（移动工具下双击空白也可复位）">复位视图</button>
+    <div id="toolMenu" role="menu" aria-label="更多工具" hidden></div>
 
     <aside id="panel" aria-label="函数与数列">
       <div class="phead">
