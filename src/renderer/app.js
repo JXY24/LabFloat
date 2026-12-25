@@ -122,6 +122,15 @@
     return state.snap.labs.find((lab) => lab.id === id) || null;
   }
 
+  /** Math board is a built-in component beside the library (math subject only), never a library lab. */
+  function mathBoardReady(s) {
+    return !!(s && s.subject === 'math-and-statistics' && s.mathBoardAvailable);
+  }
+
+  function boardActive(s) {
+    return !!(s && s.component === 'math-board' && mathBoardReady(s));
+  }
+
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
   }
@@ -303,7 +312,7 @@
         meta.title = lab.url || '在线实验';
       }
     } else {
-      const srcLabel = lab.sourceName === '内置数学画板' ? '内置' : (SOURCE_LABEL[lab.sourceType] || 'HTML');
+      const srcLabel = SOURCE_LABEL[lab.sourceType] || 'HTML';
       meta.appendChild(document.createTextNode(`${srcLabel} · ${formatSize(lab.sizeBytes)}`));
       const w = lab.warnings || {};
       if (w.externalCount > 0) {
@@ -437,6 +446,25 @@
     const s = state.snap;
     if (!s) return;
     dom.switchList.textContent = '';
+    if (mathBoardReady(s)) {
+      const boardOn = boardActive(s);
+      const item = el('button', 'switch-item switch-board' + (boardOn ? ' is-current' : ''));
+      item.type = 'button';
+      item.dataset.id = '__math-board';
+      item.title = '数学画板：数学学科内置组件（与实验库同级）';
+      const tile = el('span', 'lab-tile is-subject', '数');
+      tile.style.setProperty('--tint-bg', '#EEEBFF');
+      tile.style.setProperty('--tint-fg', '#5847C8');
+      item.appendChild(tile);
+      item.appendChild(el('span', 'nm', '数学画板'));
+      item.appendChild(el('span', 'switch-tag', '组件'));
+      const ck = svgIcon('check');
+      ck.classList.add('ck');
+      item.appendChild(ck);
+      item.addEventListener('click', () => selectMathBoard());
+      dom.switchList.appendChild(item);
+      dom.switchList.appendChild(el('div', 'switch-sep'));
+    }
     if (!s.labs.length) {
       const empty = el('div', 'switch-empty');
       empty.appendChild(document.createTextNode('实验库还是空的，导入一个 HTML 实验开始使用。'));
@@ -449,7 +477,8 @@
       return;
     }
     for (const lab of s.labs) {
-      const item = el('button', 'switch-item' + (lab.id === s.currentLabId ? ' is-current' : ''));
+      const isCur = !boardActive(s) && lab.id === s.currentLabId;
+      const item = el('button', 'switch-item' + (isCur ? ' is-current' : ''));
       item.type = 'button';
       item.dataset.id = lab.id;
       item.appendChild(makeTile(lab));
@@ -466,6 +495,8 @@
   function labsSignature(s) {
     return JSON.stringify([
       s.currentLabId,
+      s.component,
+      s.mathBoardAvailable,
       state.searchQuery,
       state.subjectFilter,
       s.subject,
@@ -489,6 +520,14 @@
     const res = await api.openLab(id);
     if (res && res.ok) closeDrawer();
     else showToast((res && res.error) || '无法打开实验', 'error', 3600);
+  }
+
+  async function selectMathBoard() {
+    closePopovers();
+    let res;
+    try { res = await api.openMathBoard(); } catch (err) { res = { ok: false, error: '无法打开数学画板' }; }
+    if (res && res.ok) closeDrawer();
+    else showToast((res && res.error) || '无法打开数学画板', 'error', 3600);
   }
 
   async function toggleFavorite(lab) {
@@ -585,20 +624,26 @@
   function updateMoreUI() {
     const s = state.snap;
     if (!s) return;
+    const board = boardActive(s);
     const cur = s.currentLab;
     const hasLab = !!cur;
-    dom.zoomRow.classList.toggle('is-disabled', !hasLab);
+    const hasView = hasLab || board;
+    dom.zoomRow.classList.toggle('is-disabled', !hasView);
     const pct = Math.round(s.zoom * 100);
     dom.zoomValue.textContent = `${pct}%`;
-    dom.zoomOut.disabled = !hasLab || s.zoom <= s.zoomLimits.min + 0.001;
-    dom.zoomIn.disabled = !hasLab || s.zoom >= s.zoomLimits.max - 0.001;
-    dom.miReload.disabled = !hasLab;
-    dom.miBrowser.disabled = !hasLab;
+    dom.zoomOut.disabled = !hasView || s.zoom <= s.zoomLimits.min + 0.001;
+    dom.zoomIn.disabled = !hasView || s.zoom >= s.zoomLimits.max - 0.001;
+    dom.miReload.disabled = !hasView;
+    if (dom.miReloadLabel) dom.miReloadLabel.textContent = board ? '重新加载数学画板' : '重新加载实验';
+    if (dom.menuCurrentLabel) dom.menuCurrentLabel.textContent = board ? '当前组件' : '当前实验';
+    dom.miBrowser.disabled = !hasLab || board;
+    dom.miBrowser.hidden = board;
     dom.toggleTopmost.checked = !!s.topmost;
     dom.toggleHotkey.checked = !!s.hotkeyEnabled;
     dom.hotkeyKbd.textContent = s.hotkey;
     dom.hotkeyNote.hidden = !(s.hotkeyEnabled && !s.hotkeyRegistered);
-    dom.miExport.disabled = !hasLab;
+    dom.miExport.disabled = !hasLab || board;
+    dom.miExport.hidden = board;
     dom.toggleAutoHide.checked = !!s.autoHide;
     dom.toggleAutoStart.checked = !!s.autoStart;
     const autoStartOk = !!s.autoStartSupported;
@@ -612,7 +657,7 @@
     dom.toggleTouch.checked = !!s.touchMode;
     dom.toggleLock.checked = !!s.lockPosition;
     dom.toggleLowMemory.checked = !!s.lowMemory;
-    const isPhetCur = !!(cur && cur.builtin === 'phet');
+    const isPhetCur = !board && !!(cur && cur.builtin === 'phet');
     dom.miCachePhet.hidden = !isPhetCur;
     dom.miCachePhet.disabled = !isPhetCur;
     dom.miCachePhetLabel.textContent = isPhetCur && cur.cached ? '更新 PhET 离线副本（已缓存，离线可用）' : '下载 PhET 离线副本（离线可用）';
@@ -701,13 +746,13 @@
     state.loadingTimer = null;
   }
 
-  function showLoadError(message) {
+  function showLoadError(message, title) {
     state.pendingLoad = false;
     clearTimeout(state.loadingTimer);
     state.loadingTimer = null;
     dom.loadingLayer.hidden = true;
     if (dom.frame) dom.frame.classList.remove('is-ready');
-    dom.errorTitle.textContent = '实验暂时打不开';
+    dom.errorTitle.textContent = title || '实验暂时打不开';
     dom.errorMsg.textContent = message || '入口文件可能已被移动或删除。';
     dom.errorState.hidden = false;
   }
@@ -752,7 +797,43 @@
     }, res.phet ? 60000 : (res.remote ? 40000 : 30000));
   }
 
+  async function startLoadBoard() {
+    cancelLoad();
+    const seq = state.loadSeq;
+    recreateFrame();
+    dom.errorState.hidden = true;
+    dom.loadingLayer.hidden = false;
+    applyFrameLayout();
+
+    let res;
+    try {
+      res = await api.checkMathBoard();
+    } catch (err) {
+      res = { ok: false, error: '无法读取数学画板组件' };
+    }
+    if (seq !== state.loadSeq) return;
+    if (!res || !res.ok) {
+      showLoadError((res && res.error) || '数学画板组件文件缺失。', '数学画板暂时打不开');
+      return;
+    }
+    state.pendingLoad = true;
+    dom.frame.src = `${res.url}${res.url.includes('?') ? '&' : '?'}__lf=${Date.now()}`;
+    state.loadingTimer = setTimeout(() => {
+      if (seq !== state.loadSeq || !state.pendingLoad) return;
+      showLoadError('数学画板载入超时，请点击“重新加载”重试。', '数学画板暂时打不开');
+    }, 30000);
+  }
+
+  function hideNotice() {
+    dom.noticeBar.hidden = true;
+    dom.viewport.classList.remove('has-online-notice');
+  }
+
   function updateNotice(s) {
+    if (boardActive(s)) {
+      hideNotice();
+      return;
+    }
     const lab = s.currentLab;
     const bar = dom.noticeBar;
     const onlineOffset = (on) => dom.viewport.classList.toggle('has-online-notice', on);
@@ -801,8 +882,9 @@
   }
 
   function refreshLabFrame(s) {
+    const board = boardActive(s);
     const cur = s.currentLab;
-    if (!cur) {
+    if (!cur && !board) {
       if (state.loadedLabId !== null || dom.frame.getAttribute('src')) {
         cancelLoad();
         recreateFrame();
@@ -814,6 +896,7 @@
       dom.emptyState.hidden = false;
       dom.noticeBar.hidden = true;
       dom.viewport.classList.remove('has-online-notice');
+      dom.frame.classList.remove('is-ready');
       return;
     }
     dom.emptyState.hidden = true;
@@ -829,15 +912,19 @@
         dom.loadingLayer.hidden = true;
         dom.errorState.hidden = true;
       }
-      updateNotice(s);
+      if (board) hideNotice();
+      else updateNotice(s);
       return;
     }
-    if (state.loadedLabId !== cur.id || state.loadedReloadTick !== s.reloadTick) {
-      state.loadedLabId = cur.id;
+    const viewKey = board ? '__math-board' : cur.id;
+    if (state.loadedLabId !== viewKey || state.loadedReloadTick !== s.reloadTick) {
+      state.loadedLabId = viewKey;
       state.loadedReloadTick = s.reloadTick;
-      startLoadLab(cur);
+      if (board) startLoadBoard();
+      else startLoadLab(cur);
     }
-    updateNotice(s);
+    if (board) hideNotice();
+    else updateNotice(s);
   }
 
   /* -------------------------------- snapshot -------------------------------- */
@@ -865,13 +952,22 @@
     setPanelSize(s.panelBounds.width, s.panelBounds.height);
 
     const cur = s.currentLab;
-    dom.labTitle.textContent = cur ? cur.name : (s.labs.length ? '选择实验' : '实验库为空');
-    dom.btnLabSwitch.classList.toggle('is-muted', !cur);
-    dom.btnLabSwitch.title = cur ? `当前实验：${cur.name}（点击切换）` : '切换实验';
-    dom.ball.setAttribute('aria-label', cur ? `展开实验浮窗：${cur.name}` : '展开 LabFloat 实验浮窗');
-    dom.ball.title = cur ? `拖动移动 · 单击展开「${cur.name}」` : '拖动移动 · 单击展开';
-    dom.zoomChip.hidden = !(cur && Math.abs(s.zoom - 1) > 0.001);
+    const board = boardActive(s);
+    const viewName = board ? '数学画板' : (cur ? cur.name : '');
+    dom.labTitle.textContent = viewName || (s.labs.length ? '选择实验' : '实验库为空');
+    dom.btnLabSwitch.hidden = board;
+    dom.btnLabSwitch.classList.toggle('is-muted', !viewName);
+    dom.btnLabSwitch.title = board ? '当前组件：数学画板（点击切换）' : (cur ? `当前实验：${cur.name}（点击切换）` : '切换实验');
+    dom.ball.setAttribute('aria-label', viewName ? `展开实验浮窗：${viewName}` : '展开 LabFloat 实验浮窗');
+    dom.ball.title = viewName ? `拖动移动 · 单击展开「${viewName}」` : '拖动移动 · 单击展开';
+    dom.zoomChip.hidden = !(viewName && Math.abs(s.zoom - 1) > 0.001);
     dom.zoomChip.textContent = `${Math.round(s.zoom * 100)}%`;
+    if (dom.btnMathBoard) {
+      const showBoard = mathBoardReady(s);
+      dom.btnMathBoard.hidden = !showBoard;
+      dom.btnMathBoard.classList.toggle('is-active', board);
+      dom.btnMathBoard.setAttribute('aria-pressed', board ? 'true' : 'false');
+    }
 
     if (s.mode === 'icon') {
       closePopovers();
@@ -1177,7 +1273,8 @@
         const text = el('span', 'subject-option-text');
         text.appendChild(el('strong', null, sub.label));
         const counts = (state.snap && state.snap.subjectCatalogCounts) || {};
-        text.appendChild(el('span', 'subject-option-count', `${Number(counts[sub.key]) || 0} 个 PhET 互动实验`));
+        const countBase = `${Number(counts[sub.key]) || 0} 个 PhET 互动实验`;
+        text.appendChild(el('span', 'subject-option-count', sub.key === 'math-and-statistics' ? `${countBase} · 含数学画板` : countBase));
         btn.appendChild(text);
         const check = el('span', 'subject-option-check');
         check.innerHTML = ICON.check;
@@ -1495,6 +1592,11 @@
     dom.btnLibrary.addEventListener('click', () => {
       if (state.drawerOpen) closeDrawer({ restoreFocus: true });
       else openDrawer();
+    });
+    dom.btnMathBoard.addEventListener('click', () => {
+      closePopovers();
+      if (state.drawerOpen) closeDrawer();
+      if (state.snap && state.snap.component !== 'math-board') selectMathBoard();
     });
     dom.btnDrawerClose.addEventListener('click', () => closeDrawer({ restoreFocus: true }));
     dom.drawerScrim.addEventListener('click', () => closeDrawer({ restoreFocus: true }));
@@ -1830,7 +1932,7 @@
   function init() {
     dom = {
       app: $('app'), ball: $('ball'), panel: $('panel'), topbar: $('topbar'),
-      btnLibrary: $('btnLibrary'), btnLabSwitch: $('btnLabSwitch'), labTitle: $('labTitle'), zoomChip: $('zoomChip'),
+      btnLibrary: $('btnLibrary'), btnMathBoard: $('btnMathBoard'), btnLabSwitch: $('btnLabSwitch'), labTitle: $('labTitle'), zoomChip: $('zoomChip'),
       btnSize: $('btnSize'), btnOpacity: $('btnOpacity'), btnMore: $('btnMore'), btnCollapse: $('btnCollapse'),
       viewport: $('viewport'), frameWrap: $('frameWrap'), frame: $('labFrame'),
       loadingLayer: $('loadingLayer'), noticeBar: $('noticeBar'), noticeText: $('noticeText'), noticeClose: $('noticeClose'),
@@ -1839,8 +1941,8 @@
       drawerScrim: $('drawerScrim'), drawer: $('drawer'), btnDrawerClose: $('btnDrawerClose'), labCount: $('labCount'), searchInput: $('searchInput'), subjectBar: $('subjectBar'), labList: $('labList'),
       popSize: $('popSize'), sizeList: $('sizeList'), sizeFitNote: $('sizeFitNote'), sizeDefaultNote: $('sizeDefaultNote'),
       popOpacity: $('popOpacity'), iconOpacity: $('iconOpacity'), iconOpacityVal: $('iconOpacityVal'), panelOpacity: $('panelOpacity'), panelOpacityVal: $('panelOpacityVal'),
-      popMore: $('popMore'), displaySection: $('displaySection'), displayBar: $('displayBar'), zoomRow: $('zoomRow'), zoomOut: $('zoomOut'), zoomIn: $('zoomIn'), zoomValue: $('zoomValue'),
-      miReload: $('miReload'), miBrowser: $('miBrowser'), miRaise: $('miRaise'), miExport: $('miExport'), miCachePhet: $('miCachePhet'), miCachePhetLabel: $('miCachePhetLabel'),
+      popMore: $('popMore'), menuCurrentLabel: $('menuCurrentLabel'), displaySection: $('displaySection'), displayBar: $('displayBar'), zoomRow: $('zoomRow'), zoomOut: $('zoomOut'), zoomIn: $('zoomIn'), zoomValue: $('zoomValue'),
+      miReload: $('miReload'), miReloadLabel: $('miReloadLabel'), miBrowser: $('miBrowser'), miRaise: $('miRaise'), miExport: $('miExport'), miCachePhet: $('miCachePhet'), miCachePhetLabel: $('miCachePhetLabel'),
       toggleTouch: $('toggleTouch'), toggleLock: $('toggleLock'), toggleLowMemory: $('toggleLowMemory'),
       miExportBackup: $('miExportBackup'), miImportBackup: $('miImportBackup'),
       toggleTopmost: $('toggleTopmost'), toggleAutoHide: $('toggleAutoHide'), toggleHotkey: $('toggleHotkey'), hotkeyKbd: $('hotkeyKbd'), hotkeyNote: $('hotkeyNote'),
@@ -1865,6 +1967,19 @@
       if (!cur || cur.sourceType !== 'url') return;
       if (info && info.labId && info.labId !== cur.id) return;
       showLoadError('在线实验加载失败，请检查网络连接后点击“重新加载”重试。');
+    });
+
+    // 数学画板「导出」：画板 iframe 把 PNG 数据发到宿主，由主进程弹保存框落盘。
+    window.addEventListener('message', (event) => {
+      if (!state.snap || state.snap.component !== 'math-board') return;
+      if (!dom.frame || event.source !== dom.frame.contentWindow) return;
+      const msg = event.data;
+      if (!msg || msg.source !== 'mathboard' || msg.type !== 'export-png' || typeof msg.dataUrl !== 'string') return;
+      api.savePng(msg.dataUrl).then((res) => {
+        if (!res || res.canceled) return;
+        if (res.ok) showToast(`已导出数学画板图片：${res.name || '数学画板.png'}`, 'success', 3400);
+        else showToast(`导出图片失败：${(res && res.error) || '未知错误'}`, 'error', 4600);
+      }).catch(() => showToast('导出图片失败', 'error', 4600));
     });
 
     api.getSnapshot().then((snapshot) => {
@@ -1902,7 +2017,9 @@
       subjectFilter: state.subjectFilter,
       phetImportedSubjects: state.snap ? state.snap.phetImportedSubjects : [],
       modalLocked: !!(state.modal && state.modal.locked),
-      frameReady: !!(state.snap && state.snap.currentLab && dom.frame.classList.contains('is-ready')),
+      component: state.snap ? state.snap.component : 'lab',
+      mathBoardAvailable: !!(state.snap && state.snap.mathBoardAvailable),
+      frameReady: !!(state.snap && (state.snap.component === 'math-board' || state.snap.currentLab) && dom.frame.classList.contains('is-ready')),
       frameSrc: dom.frame ? dom.frame.getAttribute('src') : null,
       searchQuery: state.searchQuery,
       labs: state.snap ? state.snap.labs.map((l) => ({

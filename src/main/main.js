@@ -64,6 +64,7 @@ function defaults() {
   return {
     version: 1,
     currentLabId: null,
+    component: 'lab',
     presetId: 'standard',
     panelBounds: { x: null, y: null, width: 960, height: 640 },
     iconPos: { x: null, y: null },
@@ -82,7 +83,6 @@ function defaults() {
     subject: '',
     phetImportedSubjects: [],
     seededDemo: false,
-    seededMathBoard: false,
     welcomePending: true,
   };
 }
@@ -99,6 +99,7 @@ function sanitizeState(raw) {
   return {
     version: 1,
     currentLabId: typeof s.currentLabId === 'string' ? s.currentLabId : null,
+    component: s.component === 'math-board' ? 'math-board' : 'lab',
     presetId: PRESETS.some((p) => p.id === s.presetId) ? s.presetId : 'standard',
     panelBounds: {
       x: Number.isFinite(pb.x) ? Math.round(pb.x) : null,
@@ -129,7 +130,6 @@ function sanitizeState(raw) {
       ? Array.from(new Set(s.phetImportedSubjects.filter((k) => SUBJECT_KEYS.includes(k))))
       : [],
     seededDemo: s.seededDemo === true,
-    seededMathBoard: s.seededMathBoard === true,
     welcomePending: s.welcomePending !== false,
   };
 }
@@ -157,6 +157,25 @@ const FAVORITE_HOTKEY_COUNT = 9;
 function resourcePath(name) {
   if (app.isPackaged) return path.join(process.resourcesPath, name);
   return path.join(__dirname, '..', '..', 'assets', name);
+}
+
+/* 数学画板：数学学科内置组件，与「实验库」同级，不进入实验库列表。 */
+const MATH_BOARD_HOST = 'math-board';
+const MATH_BOARD_SUBJECT = 'math-and-statistics';
+
+function mathBoardDir() {
+  return path.resolve(resourcePath(MATH_BOARD_HOST));
+}
+
+function mathBoardAvailable() {
+  return fs.existsSync(path.join(mathBoardDir(), 'index.html'));
+}
+
+/** 当前生效的顶层组件：仅数学学科且资源存在时可为 'math-board'，否则为 'lab'。 */
+function activeComponent() {
+  if (store.state.component !== 'math-board') return 'lab';
+  if (store.state.subject !== MATH_BOARD_SUBJECT || !mathBoardAvailable()) return 'lab';
+  return 'math-board';
 }
 
 function runtimeIconPath() {
@@ -246,6 +265,8 @@ function publicSnapshot(extra) {
     hidden: !win || win.isDestroyed() || !win.isVisible(),
     labs,
     currentLabId: cur ? cur.id : null,
+    component: activeComponent(),
+    mathBoardAvailable: mathBoardAvailable(),
     currentLab: cur ? library.publicLab(cur) : null,
     panelBounds: Object.assign({}, store.state.panelBounds),
     iconPos: Object.assign({}, store.state.iconPos),
@@ -968,7 +989,7 @@ function setSubject(raw) {
   const firstTime = !store.state.subject;
   const switched = !!store.state.subject && store.state.subject !== subject;
   store.state.subject = subject;
-  if (subject === 'math-and-statistics') seedMathBoardIfNeeded();
+  if (subject !== MATH_BOARD_SUBJECT && store.state.component === 'math-board') store.state.component = 'lab';
   let added = 0;
   if (phetCatalog && !store.state.phetImportedSubjects.includes(subject)) {
     added = importPhetForSubject(subject).length;
@@ -1061,10 +1082,19 @@ function registerLabProtocol() {
       if (!library) return textResponse(503, 'Library not ready');
       const url = new URL(request.url);
       const host = url.hostname.toLowerCase();
-      if (!/^[a-z0-9-]+$/.test(host)) return textResponse(404, 'Not found');
-      const lab = library.get(host);
-      if (!lab) return textResponse(404, 'Lab not found');
-      const root = path.resolve(library.labDir(lab.id));
+      let root;
+      let defaultEntry = 'index.html';
+      if (host === MATH_BOARD_HOST) {
+        // Built-in math board component: serves resources/math-board directly, independent of the library.
+        if (!mathBoardAvailable()) return textResponse(404, 'Not found');
+        root = mathBoardDir();
+      } else {
+        if (!/^[a-z0-9-]+$/.test(host)) return textResponse(404, 'Not found');
+        const lab = library.get(host);
+        if (!lab) return textResponse(404, 'Lab not found');
+        root = path.resolve(library.labDir(lab.id));
+        defaultEntry = lab.entry;
+      }
       let rel;
       try {
         rel = decodeURIComponent(url.pathname);
@@ -1072,7 +1102,7 @@ function registerLabProtocol() {
         return textResponse(400, 'Bad path');
       }
       rel = rel.replace(/^\/+/, '');
-      let target = path.resolve(root, rel || lab.entry);
+      let target = path.resolve(root, rel || defaultEntry);
       const prefix = root.endsWith(path.sep) ? root : root + path.sep;
       if (target !== root && !target.startsWith(prefix)) return textResponse(403, 'Forbidden');
 
@@ -1157,6 +1187,7 @@ async function performImport(rawPaths, rawOptions) {
 
   if (result.imported.length) {
     store.state.currentLabId = result.imported[0].id;
+    store.state.component = 'lab';
     store.state.zoom = 1;
     store.touch();
   }
@@ -1278,13 +1309,32 @@ function setupIpc() {
 
   handle('lab:open', (id) => {
     if (typeof id !== 'string' || !library.get(id)) return { ok: false, error: '实验不存在' };
-    if (store.state.currentLabId !== id) {
+    const changedView = store.state.component !== 'lab';
+    if (store.state.currentLabId !== id || changedView) {
       store.state.currentLabId = id;
+      store.state.component = 'lab';
       store.state.zoom = 1;
       store.touch();
       broadcast();
     }
     return { ok: true };
+  });
+
+  handle('board:open', () => {
+    if (store.state.subject !== MATH_BOARD_SUBJECT) return { ok: false, error: '数学画板仅在数学学科下可用' };
+    if (!mathBoardAvailable()) return { ok: false, error: '数学画板组件文件缺失' };
+    if (store.state.component !== 'math-board') {
+      store.state.component = 'math-board';
+      store.state.zoom = 1;
+      store.touch();
+      broadcast();
+    }
+    return { ok: true };
+  });
+
+  handle('board:check', () => {
+    if (store.state.subject !== MATH_BOARD_SUBJECT || !mathBoardAvailable()) return { ok: false, error: '数学画板组件文件缺失' };
+    return { ok: true, board: true, url: `lab://${MATH_BOARD_HOST}/index.html` };
   });
 
   handle('lab:check', (id) => {
@@ -1399,6 +1449,7 @@ function setupIpc() {
       const abs = path.resolve(filePath);
       const meta = library.importFolder(path.dirname(abs), path.basename(abs));
       store.state.currentLabId = meta.id;
+      store.state.component = 'lab';
       store.state.zoom = 1;
       store.touch();
       broadcast();
@@ -1440,6 +1491,7 @@ function setupIpc() {
         meta = library.addUrlLab(p.url, p.name);
       }
       store.state.currentLabId = meta.id;
+      store.state.component = 'lab';
       store.state.zoom = 1;
       store.touch();
       broadcast();
@@ -1524,6 +1576,36 @@ function setupIpc() {
   handle('app:openLibraryDir', async () => {
     const err = await shell.openPath(library.dir);
     return { ok: !err, error: err || '' };
+  });
+
+  handle('app:savePng', async (dataUrl) => {
+    if (!win || win.isDestroyed()) return { ok: false, error: '窗口不可用' };
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return { ok: false, error: '图片数据无效' };
+    const buf = Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64');
+    if (!buf.length) return { ok: false, error: '图片数据无效' };
+    if (buf.length > 40 * 1024 * 1024) return { ok: false, error: '图片数据过大' };
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    let res;
+    try {
+      res = await dialog.showSaveDialog(win, {
+        title: '导出数学画板图片',
+        defaultPath: path.join(app.getPath('documents'), `数学画板-${stamp}.png`),
+        filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+      });
+    } catch (err) {
+      return { ok: false, error: `无法打开保存窗口：${err.message}` };
+    }
+    if (res.canceled || !res.filePath) return { canceled: true };
+    let dest = res.filePath;
+    if (path.extname(dest).toLowerCase() !== '.png') dest += '.png';
+    try {
+      fs.writeFileSync(dest, buf);
+      return { ok: true, path: dest, name: path.basename(dest), bytes: buf.length };
+    } catch (err) {
+      return { ok: false, error: `无法保存图片：${err.message}` };
+    }
   });
 
   handle('settings:setTopmost', (flag) => setTopmost(flag));
@@ -1732,18 +1814,20 @@ function seedDemoIfNeeded() {
   }
 }
 
-function seedMathBoardIfNeeded() {
-  if (store.state.seededMathBoard) return;
-  const boardDir = resourcePath('math-board');
-  if (!fs.existsSync(path.join(boardDir, 'index.html'))) return;
-  try {
-    const exists = library.list().some((l) => l.sourceName === '内置数学画板');
-    if (!exists) library.importDemo(boardDir, { name: '数学画板', sourceName: '内置数学画板' });
-    store.state.seededMathBoard = true;
-    store.touch();
-  } catch (err) {
-    console.error('[LabFloat] Failed to seed math board:', err.message);
+/** Older builds seeded the math board into the library as a demo lab; it now lives beside the library as a built-in component. */
+function pruneLegacyMathBoard() {
+  if (!library) return;
+  let removed = false;
+  for (const lab of library.list()) {
+    if (lab.sourceName !== '内置数学画板') continue;
+    const res = library.remove(lab.id);
+    if (res && res.ok) removed = true;
+    else console.error('[LabFloat] Failed to remove legacy math board lab:', res && res.error);
   }
+  if (!removed) return;
+  pruneFavorites();
+  reconcileCurrentLab();
+  store.touch();
 }
 
 async function init() {
@@ -1752,7 +1836,7 @@ async function init() {
   phetCatalog = loadPhetCatalog();
   if (phetCatalog) library.syncPhetKeywords(phetCatalog.simulations);
   seedDemoIfNeeded();
-  if (store.state.subject === 'math-and-statistics') seedMathBoardIfNeeded();
+  pruneLegacyMathBoard();
   // Upgrade / preset-state path: a chosen subject whose built-ins were never imported yet.
   if (store.state.subject && !store.state.phetImportedSubjects.includes(store.state.subject)) {
     if (phetCatalog) {

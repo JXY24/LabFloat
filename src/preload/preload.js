@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('labfloat', {
   stepZoom: (delta) => invoke('window:stepZoom', delta),
 
   openLab: (id) => invoke('lab:open', id),
+  openMathBoard: () => invoke('board:open'),
+  checkMathBoard: () => invoke('board:check'),
   checkLab: (id) => invoke('lab:check', id),
   reloadLab: () => invoke('lab:reload'),
   importDialog: (kind) => invoke('lab:importDialog', kind),
@@ -41,6 +43,7 @@ contextBridge.exposeInMainWorld('labfloat', {
   openInBrowser: () => invoke('lab:openInBrowser'),
 
   openLibraryDir: () => invoke('app:openLibraryDir'),
+  savePng: (dataUrl) => invoke('app:savePng', dataUrl),
   setTopmost: (flag) => invoke('settings:setTopmost', flag),
   setHotkeyEnabled: (flag) => invoke('settings:setHotkey', flag),
   setAutoHide: (flag) => invoke('settings:setAutoHide', flag),

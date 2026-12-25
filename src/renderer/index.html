@@ -33,6 +33,13 @@
             </svg>
             <span>实验库</span>
           </button>
+          <button id="btnMathBoard" class="tb-btn math-board-btn" type="button" title="数学画板：数学学科内置组件（与实验库同级）" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 4.5v15h15"/><path d="M7.5 16.5c2.3-.8 3.1-8 8.8-8.6"/>
+              <circle cx="16.2" cy="8" r="1.35" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>数学画板</span>
+          </button>
           <button id="btnLabSwitch" class="lab-title" type="button" title="切换当前实验" aria-haspopup="dialog" aria-expanded="false" data-pop-trigger="popSwitch">
             <span id="labTitle">加载中…</span>
             <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -206,7 +213,7 @@
           <div id="displayBar" class="display-bar" role="group" aria-label="切换显示屏幕"></div>
           <div class="menu-sep"></div>
         </div>
-        <div class="pop-label">当前实验</div>
+        <div id="menuCurrentLabel" class="pop-label">当前实验</div>
         <div id="zoomRow" class="menu-row" title="缩放实验页面">
           <span class="menu-row-label">实验缩放</span>
           <div class="zoom-ctl">
@@ -217,7 +224,7 @@
         </div>
         <button id="miReload" class="menu-item" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 4v7h-7"/></svg>
-          重新加载实验
+          <span id="miReloadLabel">重新加载实验</span>
         </button>
         <button id="miBrowser" class="menu-item" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4.2A1.8 1.8 0 0 1 16.2 20H5.8A1.8 1.8 0 0 1 4 18.2V7.8A1.8 1.8 0 0 1 5.8 6H10"/></svg>
