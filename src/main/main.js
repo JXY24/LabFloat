@@ -82,6 +82,7 @@ function defaults() {
     subject: '',
     phetImportedSubjects: [],
     seededDemo: false,
+    seededMathBoard: false,
     welcomePending: true,
   };
 }
@@ -128,6 +129,7 @@ function sanitizeState(raw) {
       ? Array.from(new Set(s.phetImportedSubjects.filter((k) => SUBJECT_KEYS.includes(k))))
       : [],
     seededDemo: s.seededDemo === true,
+    seededMathBoard: s.seededMathBoard === true,
     welcomePending: s.welcomePending !== false,
   };
 }
@@ -966,6 +968,7 @@ function setSubject(raw) {
   const firstTime = !store.state.subject;
   const switched = !!store.state.subject && store.state.subject !== subject;
   store.state.subject = subject;
+  if (subject === 'math-and-statistics') seedMathBoardIfNeeded();
   let added = 0;
   if (phetCatalog && !store.state.phetImportedSubjects.includes(subject)) {
     added = importPhetForSubject(subject).length;
@@ -1729,12 +1732,27 @@ function seedDemoIfNeeded() {
   }
 }
 
+function seedMathBoardIfNeeded() {
+  if (store.state.seededMathBoard) return;
+  const boardDir = resourcePath('math-board');
+  if (!fs.existsSync(path.join(boardDir, 'index.html'))) return;
+  try {
+    const exists = library.list().some((l) => l.sourceName === '内置数学画板');
+    if (!exists) library.importDemo(boardDir, { name: '数学画板', sourceName: '内置数学画板' });
+    store.state.seededMathBoard = true;
+    store.touch();
+  } catch (err) {
+    console.error('[LabFloat] Failed to seed math board:', err.message);
+  }
+}
+
 async function init() {
   store = new Store(path.join(DATA_DIR, 'state.json'), defaults(), sanitizeState);
   library = new Library(path.join(DATA_DIR, 'library'));
   phetCatalog = loadPhetCatalog();
   if (phetCatalog) library.syncPhetKeywords(phetCatalog.simulations);
   seedDemoIfNeeded();
+  if (store.state.subject === 'math-and-statistics') seedMathBoardIfNeeded();
   // Upgrade / preset-state path: a chosen subject whose built-ins were never imported yet.
   if (store.state.subject && !store.state.phetImportedSubjects.includes(store.state.subject)) {
     if (phetCatalog) {

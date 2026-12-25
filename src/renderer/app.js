@@ -303,7 +303,8 @@
         meta.title = lab.url || '在线实验';
       }
     } else {
-      meta.appendChild(document.createTextNode(`${SOURCE_LABEL[lab.sourceType] || 'HTML'} · ${formatSize(lab.sizeBytes)}`));
+      const srcLabel = lab.sourceName === '内置数学画板' ? '内置' : (SOURCE_LABEL[lab.sourceType] || 'HTML');
+      meta.appendChild(document.createTextNode(`${srcLabel} · ${formatSize(lab.sizeBytes)}`));
       const w = lab.warnings || {};
       if (w.externalCount > 0) {
         const warn = el('span', 'warn', ` · 含外链 ${w.externalCount}`);

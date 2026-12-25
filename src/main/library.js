@@ -1098,7 +1098,8 @@ class Library {
     return { ok: true, added, skipped, settings, addedIds: addedLabs.map((l) => l.id) };
   }
 
-  importDemo(demoDir) {
+  importDemo(demoDir, opts) {
+    opts = opts || {};
     const src = path.resolve(demoDir);
     const entry = this.findEntryName(src);
     if (!entry) return null;
@@ -1111,9 +1112,9 @@ class Library {
       const warnings = analyzeHtml(destEntry, { checkRelative: false });
       const meta = {
         id,
-        name: titleFromHtml(destEntry, '示例实验'),
+        name: titleFromHtml(destEntry, opts.name || '示例实验'),
         sourceType: 'demo',
-        sourceName: '内置示例',
+        sourceName: opts.sourceName || '内置示例',
         importedAt: Date.now(),
         entry,
         sizeBytes: counter.bytes,

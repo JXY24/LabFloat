@@ -1,0 +1,1596 @@
+/* LabFloat · 数学画板 MathBoard
+ * 自研 Canvas 2D 内核：函数 / 数列 / 手绘规整 / 基础动态几何
+ */
+(function () {
+  'use strict';
+
+  /* ============================== helpers ============================== */
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var cv = $('#cv'), stage = $('#stage');
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, DPR = 1;
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+  var dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+  var lerp = function (a, b, t) { return a + (b - a) * t; };
+  var eo = function (t) { return 1 - Math.pow(1 - t, 3); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
+  function fnum(v) { return String(Math.round(v * 100) / 100); }
+  function rgba(hex, a) {
+    var s = String(hex || '#2f6bff').replace('#', '');
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    var n = parseInt(s, 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function distPointSeg(p, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var L2 = dx * dx + dy * dy;
+    if (L2 < 1e-9) return Math.hypot(p.x - a.x, p.y - a.y);
+    var t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / L2, 0, 1);
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  }
+  function distPointSegXY(px, py, ax, ay, bx, by) {
+    return distPointSeg({ x: px, y: py }, { x: ax, y: ay }, { x: bx, y: by });
+  }
+  function distPointLine(p, a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var L = Math.hypot(dx, dy);
+    if (L < 1e-9) return Math.hypot(p.x - a.x, p.y - a.y);
+    return Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / L;
+  }
+
+  var COLORS = ['#2f6bff', '#e2572b', '#0e9fa6', '#8b5cf6', '#c17f00', '#0e9d58'];
+  var ACCENT = '#2f6bff';
+  var INK = '#3f4b60';
+  var BG = '#fbfcff';
+  var LS_KEY = 'labfloat.mathboard.v1';
+
+  /* ============================== state ============================== */
+  var scene = { items: [], funcs: [], seqs: [], nextId: 1, map: new Map() };
+  var view = { cx: 0, cy: 0, scale: 64 };
+  var tool = 'move';
+  var selection = null;
+  var pending = { points: [], objs: [] };
+  var hist = [], future = [];
+  var fx = null;
+  var stroke = null;
+  var gesture = null;
+  var pan = null;
+  var drag = null;
+  var tap = null;
+  var pointers = new Map();
+  var ignoreUntilEmpty = false;
+  var penActiveUntil = 0;
+  var rafId = 0;
+
+  function nid(p) { return p + (scene.nextId++); }
+  function getItem(id) { return scene.map.get(id) || null; }
+  function rebuildMap() { scene.map = new Map(); for (var i = 0; i < scene.items.length; i++) scene.map.set(scene.items[i].id, scene.items[i]); }
+  function ptOf(id) { var it = getItem(id); return it && it.kind === 'point' && isFinite(it.x) && isFinite(it.y) ? it : null; }
+  function addItem(it) {
+    if (!it.id) it.id = nid(it.kind === 'point' ? 'p' : it.kind === 'circle' ? 'c' : it.kind === 'polygon' ? 'g' : it.kind === 'segment' ? 's' : it.kind === 'line' ? 'l' : it.kind === 'ink' ? 'k' : 'o');
+    scene.items.push(it);
+    scene.map.set(it.id, it);
+    return it;
+  }
+
+  /* ============================== expressions ============================== */
+  var FN = {
+    sin: Math.sin, cos: Math.cos, tan: Math.tan,
+    asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    sqrt: Math.sqrt, abs: Math.abs, ln: Math.log, log: Math.log10,
+    exp: Math.exp, floor: Math.floor, round: Math.round, cbrt: Math.cbrt, sign: Math.sign
+  };
+  var CONST = { pi: Math.PI, e: Math.E };
+
+  function preprocess(src) {
+    return String(src == null ? '' : src)
+      .replace(/π/g, 'pi').replace(/×/g, '*').replace(/·/g, '*').replace(/÷/g, '/')
+      .replace(/[−–—]/g, '-').replace(/（/g, '(').replace(/）/g, ')').replace(/，/g, ',')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function tokenize(src) {
+    var s = src, out = [], i = 0;
+    while (i < s.length) {
+      var c = s[i];
+      if (c === ' ') { i++; continue; }
+      if (/[0-9.]/.test(c)) {
+        var j = i; while (j < s.length && /[0-9.]/.test(s[j])) j++;
+        var txt = s.slice(i, j);
+        if ((txt.match(/\./g) || []).length > 1) throw new Error('数字格式有误');
+        out.push({ t: 'num', v: parseFloat(txt), raw: txt });
+        i = j; continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        var k = i; while (k < s.length && /[A-Za-z0-9_]/.test(s[k])) k++;
+        out.push({ t: 'id', v: s.slice(i, k) });
+        i = k; continue;
+      }
+      if ('+-*/^(),'.indexOf(c) >= 0) { out.push({ t: c }); i++; continue; }
+      throw new Error('不支持的字符 “' + c + '”');
+    }
+    return out;
+  }
+  function compileExpr(expr, varname) {
+    var src = preprocess(expr);
+    var toks = tokenize(src);
+    if (!toks.length) throw new Error('请输入表达式');
+    var pos = 0, params = [];
+    function peek() { return toks[pos]; }
+    function next() { return toks[pos++]; }
+    function expect(t) { if (!peek() || peek().t !== t) throw new Error('括号不匹配'); pos++; }
+    function parseExpr() {
+      var n = parseTerm();
+      while (peek() && (peek().t === '+' || peek().t === '-')) {
+        var op = next().t;
+        n = { t: 'bin', op: op, a: n, b: parseTerm() };
+      }
+      return n;
+    }
+    function startsAtom(tk) { return tk && (tk.t === 'num' || tk.t === 'id' || tk.t === '('); }
+    function parseTerm() {
+      var n = parseUnary();
+      while (peek()) {
+        var p = peek();
+        if (p.t === '*' || p.t === '/') { next(); n = { t: 'bin', op: p.t, a: n, b: parseUnary() }; }
+        else if (startsAtom(p)) { n = { t: 'bin', op: '*', a: n, b: parseUnary() }; }
+        else break;
+      }
+      return n;
+    }
+    function parseUnary() {
+      if (peek() && peek().t === '-') { next(); return { t: 'neg', a: parseUnary() }; }
+      if (peek() && peek().t === '+') { next(); return parseUnary(); }
+      return parsePow();
+    }
+    function parsePow() {
+      var b = parseAtom();
+      if (peek() && peek().t === '^') { next(); return { t: 'bin', op: '^', a: b, b: parseUnary() }; }
+      return b;
+    }
+    function parseAtom() {
+      var p = next();
+      if (!p) throw new Error('表达式不完整');
+      if (p.t === 'num') return { t: 'num', v: p.v };
+      if (p.t === '(') { var n = parseExpr(); expect(')'); return n; }
+      if (p.t === 'id') {
+        var name = p.v;
+        if (peek() && peek().t === '(' && Object.prototype.hasOwnProperty.call(FN, name)) {
+          next();
+          var args = [];
+          if (peek() && peek().t !== ')') {
+            args.push(parseExpr());
+            while (peek() && peek().t === ',') { next(); args.push(parseExpr()); }
+          }
+          expect(')');
+          if (args.length < 1 || args.length > 2 || (args.length === 2 && name !== 'log')) throw new Error(name + '() 的参数个数不对');
+          return { t: 'call', name: name, a: args[0], b: args[1] || null };
+        }
+        if (name === varname) return { t: 'var', name: name };
+        if (Object.prototype.hasOwnProperty.call(CONST, name)) return { t: 'num', v: CONST[name] };
+        if (name.length === 1) {
+          if (params.indexOf(name) < 0) params.push(name);
+          return { t: 'param', name: name };
+        }
+        throw new Error('未知的名称 “' + name + '”');
+      }
+      throw new Error('表达式有误');
+    }
+    var ast = parseExpr();
+    if (pos < toks.length) throw new Error('表达式有多余内容');
+    function evalAst(n, scope) {
+      switch (n.t) {
+        case 'num': return n.v;
+        case 'var': return scope[n.name];
+        case 'param': return scope[n.name];
+        case 'neg': return -evalAst(n.a, scope);
+        case 'bin': {
+          var a = evalAst(n.a, scope);
+          if (n.op === '+') return a + evalAst(n.b, scope);
+          if (n.op === '-') return a - evalAst(n.b, scope);
+          if (n.op === '*') return a * evalAst(n.b, scope);
+          if (n.op === '/') return a / evalAst(n.b, scope);
+          if (n.op === '^') return Math.pow(a, evalAst(n.b, scope));
+          return NaN;
+        }
+        case 'call': {
+          var x = evalAst(n.a, scope);
+          if (n.name === 'log' && n.b) { var base = evalAst(n.b, scope); return Math.log(x) / Math.log(base); }
+          return FN[n.name](x);
+        }
+      }
+      return NaN;
+    }
+    return { ast: ast, params: params, src: src, evaluate: function (scope) { return evalAst(ast, scope); } };
+  }
+
+  /* ============================== view <-> screen ============================== */
+  function toScreen(w) { return { x: (w.x - view.cx) * view.scale + W / 2, y: H / 2 - (w.y - view.cy) * view.scale }; }
+  function toScreenX(x) { return (x - view.cx) * view.scale + W / 2; }
+  function toScreenY(y) { return H / 2 - (y - view.cy) * view.scale; }
+  function toWorld(s) { return { x: (s.x - W / 2) / view.scale + view.cx, y: (H / 2 - s.y) / view.scale + view.cy }; }
+  function worldBounds() {
+    var hw = W / 2 / view.scale, hh = H / 2 / view.scale;
+    return { x0: view.cx - hw, x1: view.cx + hw, y0: view.cy - hh, y1: view.cy + hh };
+  }
+
+  /* ============================== geometry helpers ============================== */
+  function lineGeom(it) {
+    if (!it) return null;
+    if (it.kind === 'segment') {
+      var a = ptOf(it.p1), b = ptOf(it.p2);
+      if (!a || !b) return null;
+      var d = { x: b.x - a.x, y: b.y - a.y };
+      if (Math.hypot(d.x, d.y) < 1e-9) return null;
+      return { a: { x: a.x, y: a.y }, d: d };
+    }
+    if (it.kind === 'line') {
+      var df = it.def || {};
+      if (df.type === 'perp' || df.type === 'para') {
+        var ref = lineGeom(getItem(df.line)), p = ptOf(df.pt);
+        if (!ref || !p) return null;
+        var rd = df.type === 'perp' ? { x: -ref.d.y, y: ref.d.x } : { x: ref.d.x, y: ref.d.y };
+        if (Math.hypot(rd.x, rd.y) < 1e-9) return null;
+        return { a: { x: p.x, y: p.y }, d: rd };
+      }
+      var pa = ptOf(df.p1), pb = ptOf(df.p2);
+      if (!pa || !pb) return null;
+      var dd = { x: pb.x - pa.x, y: pb.y - pa.y };
+      if (Math.hypot(dd.x, dd.y) < 1e-9) return null;
+      return { a: { x: pa.x, y: pa.y }, d: dd };
+    }
+    return null;
+  }
+  function circleGeom(it) {
+    if (!it || it.kind !== 'circle') return null;
+    var c = ptOf(it.p1); if (!c) return null;
+    var q = ptOf(it.p2);
+    var r = q ? Math.hypot(q.x - c.x, q.y - c.y) : Number(it.r);
+    if (!(r > 1e-6) || !isFinite(r)) return null;
+    return { c: { x: c.x, y: c.y }, r: r };
+  }
+  function refsOf(it) {
+    if (it.kind === 'point') {
+      if (it.dep === 'glider') return [it.on];
+      if (it.dep === 'mid') return [it.a, it.b];
+      if (it.dep === 'inter') return [it.a, it.b];
+      return [];
+    }
+    if (it.kind === 'segment') return [it.p1, it.p2];
+    if (it.kind === 'line') return it.def && it.def.type === '2p' ? [it.def.p1, it.def.p2] : [it.def.pt, it.def.line];
+    if (it.kind === 'circle') return it.p2 ? [it.p1, it.p2] : [it.p1];
+    if (it.kind === 'polygon') return it.pts.slice();
+    return [];
+  }
+  function lineCircle(g, c) {
+    var dx = g.d.x, dy = g.d.y, fx0 = g.a.x - c.c.x, fy0 = g.a.y - c.c.y;
+    var A = dx * dx + dy * dy, B = 2 * (fx0 * dx + fy0 * dy), C = fx0 * fx0 + fy0 * fy0 - c.r * c.r;
+    if (A < 1e-12) return [];
+    var disc = B * B - 4 * A * C;
+    if (disc < -1e-9) return [];
+    if (disc < 0) disc = 0;
+    var sq = Math.sqrt(disc), out = [];
+    var t1 = (-B - sq) / (2 * A), t2 = (-B + sq) / (2 * A);
+    out.push({ x: g.a.x + dx * t1, y: g.a.y + dy * t1 });
+    if (sq > 1e-7) out.push({ x: g.a.x + dx * t2, y: g.a.y + dy * t2 });
+    return out;
+  }
+  function circleCircle(a, b) {
+    var dx = b.c.x - a.c.x, dy = b.c.y - a.c.y, d = Math.hypot(dx, dy);
+    if (d < 1e-9 || d > a.r + b.r + 1e-9 || d < Math.abs(a.r - b.r) - 1e-9) return [];
+    var x = (d * d - b.r * b.r + a.r * a.r) / (2 * d);
+    var h2 = a.r * a.r - x * x, h = h2 > 0 ? Math.sqrt(h2) : 0;
+    var mx = a.c.x + dx * x / d, my = a.c.y + dy * x / d;
+    var rx = -dy * h / d, ry = dx * h / d;
+    var out = [{ x: mx + rx, y: my + ry }];
+    if (h > 1e-7) out.push({ x: mx - rx, y: my - ry });
+    return out;
+  }
+  function intersectObjects(A, B) {
+    if (!A || !B || A === B) return [];
+    var gA = lineGeom(A), gB = lineGeom(B), cA = circleGeom(A), cB = circleGeom(B);
+    if (gA && gB) {
+      var d1 = gA.d, d2 = gB.d, cr = d1.x * d2.y - d1.y * d2.x;
+      if (Math.abs(cr) < 1e-9) return [];
+      var ex = gB.a.x - gA.a.x, ey = gB.a.y - gA.a.y;
+      var t = (ex * d2.y - ey * d2.x) / cr;
+      return [{ x: gA.a.x + d1.x * t, y: gA.a.y + d1.y * t }];
+    }
+    if (gA && cB) return lineCircle(gA, cB);
+    if (gB && cA) return lineCircle(gB, cA);
+    if (cA && cB) return circleCircle(cA, cB);
+    return [];
+  }
+  function computeDerived(it) {
+    if (it.dep === 'mid') {
+      var a = ptOf(it.a), b = ptOf(it.b);
+      if (a && b) { it.x = (a.x + b.x) / 2; it.y = (a.y + b.y) / 2; } else { it.x = NaN; it.y = NaN; }
+      return;
+    }
+    if (it.dep === 'glider') {
+      var par = getItem(it.on);
+      if (!par) { it.x = NaN; it.y = NaN; return; }
+      if (par.kind === 'segment') {
+        var pa = ptOf(par.p1), pb = ptOf(par.p2);
+        if (!pa || !pb) { it.x = NaN; it.y = NaN; return; }
+        var t = clamp(it.t, 0, 1);
+        it.x = lerp(pa.x, pb.x, t); it.y = lerp(pa.y, pb.y, t); return;
+      }
+      if (par.kind === 'line') {
+        var g = lineGeom(par);
+        if (!g) { it.x = NaN; it.y = NaN; return; }
+        it.x = g.a.x + g.d.x * it.t; it.y = g.a.y + g.d.y * it.t; return;
+      }
+      if (par.kind === 'circle') {
+        var cg = circleGeom(par);
+        if (!cg) { it.x = NaN; it.y = NaN; return; }
+        it.x = cg.c.x + Math.cos(it.t) * cg.r; it.y = cg.c.y + Math.sin(it.t) * cg.r; return;
+      }
+      it.x = NaN; it.y = NaN; return;
+    }
+    if (it.dep === 'inter') {
+      var pts = intersectObjects(getItem(it.a), getItem(it.b));
+      var p = pts && pts[it.idx];
+      if (p) { it.x = p.x; it.y = p.y; } else { it.x = NaN; it.y = NaN; }
+    }
+  }
+  function computeAll() {
+    rebuildMap();
+    for (var i = 0; i < scene.items.length; i++) {
+      var it = scene.items[i];
+      if (it.kind === 'point' && it.dep) computeDerived(it);
+    }
+  }
+  function paramOnObject(obj, w) {
+    if (obj.kind === 'segment') {
+      var a = ptOf(obj.p1), b = ptOf(obj.p2);
+      if (!a || !b) return 0.5;
+      var dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+      if (L2 < 1e-9) return 0.5;
+      return clamp(((w.x - a.x) * dx + (w.y - a.y) * dy) / L2, 0, 1);
+    }
+    if (obj.kind === 'line') {
+      var g = lineGeom(obj);
+      if (!g) return 0;
+      return ((w.x - g.a.x) * g.d.x + (w.y - g.a.y) * g.d.y) / Math.max(1e-9, g.d.x * g.d.x + g.d.y * g.d.y);
+    }
+    if (obj.kind === 'circle') {
+      var c = circleGeom(obj);
+      return c ? Math.atan2(w.y - c.c.y, w.x - c.c.x) : 0;
+    }
+    return 0;
+  }
+  function dragPointTo(it, w) {
+    if (!it || it.kind !== 'point') return;
+    if (!it.dep) { it.x = w.x; it.y = w.y; }
+    else if (it.dep === 'glider') {
+      var par = getItem(it.on);
+      if (!par) return;
+      if (par.kind === 'segment') {
+        var a = ptOf(par.p1), b = ptOf(par.p2);
+        if (!a || !b) return;
+        var dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+        it.t = L2 < 1e-9 ? 0.5 : clamp(((w.x - a.x) * dx + (w.y - a.y) * dy) / L2, 0, 1);
+      } else if (par.kind === 'line') {
+        it.t = paramOnObject(par, w);
+      } else if (par.kind === 'circle') {
+        it.t = paramOnObject(par, w);
+      }
+    }
+    computeAll();
+  }
+
+  /* ============================== hit testing ============================== */
+  function hitPoint(s, r) {
+    var best = null, bd = r;
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (it.kind !== 'point' || !isFinite(it.x)) continue;
+      var p = toScreen(it), d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d <= bd) { bd = d; best = it; }
+    }
+    return best;
+  }
+  function distToObjectPx(it, s) {
+    if (it.kind === 'segment') {
+      var a = ptOf(it.p1), b = ptOf(it.p2);
+      if (!a || !b) return Infinity;
+      return distPointSeg(s, toScreen(a), toScreen(b));
+    }
+    if (it.kind === 'line') {
+      var g = lineGeom(it);
+      if (!g) return Infinity;
+      return distPointLine(s, toScreen(g.a), toScreen({ x: g.a.x + g.d.x, y: g.a.y + g.d.y }));
+    }
+    if (it.kind === 'circle') {
+      var c = circleGeom(it);
+      if (!c) return Infinity;
+      var cs = toScreen(c.c);
+      return Math.abs(Math.hypot(s.x - cs.x, s.y - cs.y) - c.r * view.scale);
+    }
+    if (it.kind === 'polygon') {
+      var best = Infinity;
+      for (var i = 0; i < it.pts.length; i++) {
+        var p1 = ptOf(it.pts[i]), p2 = ptOf(it.pts[(i + 1) % it.pts.length]);
+        if (!p1 || !p2) continue;
+        var d = distPointSeg(s, toScreen(p1), toScreen(p2));
+        if (d < best) best = d;
+      }
+      return best;
+    }
+    if (it.kind === 'ink') {
+      var b2 = Infinity;
+      for (var k = 1; k < it.pts.length; k++) {
+        var d2 = distPointSeg(s, toScreen(it.pts[k - 1]), toScreen(it.pts[k]));
+        if (d2 < b2) b2 = d2;
+      }
+      return b2;
+    }
+    return Infinity;
+  }
+  function hitObject(s, r) {
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (it.kind !== 'segment' && it.kind !== 'line' && it.kind !== 'circle') continue;
+      if (distToObjectPx(it, s) <= r) return it;
+    }
+    return null;
+  }
+  function hitShape(s, r) {
+    var best = null, bd = r;
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (it.kind === 'point') continue;
+      var d = distToObjectPx(it, s);
+      if (d <= bd) { bd = d; best = it; }
+    }
+    return best;
+  }
+  function hitKind(s, r, kinds) {
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (kinds.indexOf(it.kind) < 0) continue;
+      if (distToObjectPx(it, s) <= r) return it;
+    }
+    return null;
+  }
+
+  /* ============================== history & persistence ============================== */
+  function cleanParams(f) {
+    return f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max, step: p.step }; });
+  }
+  function serializable() {
+    return {
+      items: scene.items,
+      funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }),
+      seqs: scene.seqs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }),
+      nextId: scene.nextId,
+      view: { cx: view.cx, cy: view.cy, scale: view.scale }
+    };
+  }
+  function snapshotStr() {
+    return JSON.stringify({ items: scene.items, funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), seqs: scene.seqs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), nextId: scene.nextId });
+  }
+  function pushHistory() {
+    hist.push(snapshotStr());
+    if (hist.length > 60) hist.shift();
+    future = [];
+    updateHistBtns();
+  }
+  function applySerialized(data) {
+    scene.items = Array.isArray(data.items) ? data.items : [];
+    scene.funcs = [];
+    scene.seqs = [];
+    scene.nextId = Number.isFinite(data.nextId) ? data.nextId : 1;
+    (Array.isArray(data.funcs) ? data.funcs : []).forEach(function (f) {
+      try { var c = compileExpr(f.expr, 'x'); scene.funcs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
+    });
+    (Array.isArray(data.seqs) ? data.seqs : []).forEach(function (f) {
+      try { var c = compileExpr(f.expr, 'n'); scene.seqs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
+    });
+    if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
+      view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
+    }
+    selection = null; pending.points = []; pending.objs = []; fx = null;
+    computeAll();
+    renderFnList(); renderSeqList(); updateEmpty(); updateDelBtn(); updateHistBtns();
+    schedule();
+  }
+  function undo() {
+    if (!hist.length) return;
+    future.push(snapshotStr());
+    applySerialized(JSON.parse(hist.pop()));
+    updateHistBtns(); persist();
+  }
+  function redo() {
+    if (!future.length) return;
+    hist.push(snapshotStr());
+    applySerialized(JSON.parse(future.pop()));
+    updateHistBtns(); persist();
+  }
+  function updateHistBtns() {
+    $('#undoBtn').disabled = !hist.length;
+    $('#redoBtn').disabled = !future.length;
+  }
+  var saveTimer = 0;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(serializable())); } catch (_) {}
+    }, 140);
+  }
+  function loadSaved() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (raw) { applySerialized(JSON.parse(raw)); return true; }
+    } catch (_) {}
+    return false;
+  }
+
+  /* ============================== rendering ============================== */
+  function sizeCanvas() {
+    var rect = stage.getBoundingClientRect();
+    W = Math.max(10, Math.round(rect.width));
+    H = Math.max(10, Math.round(rect.height));
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    schedule();
+  }
+  function schedule() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(function () { rafId = 0; draw(); if (fx) schedule(); });
+  }
+  function niceStep(targetPx) {
+    var raw = targetPx / view.scale;
+    var p = Math.floor(Math.log(raw) / Math.LN10);
+    var base = Math.pow(10, p);
+    var m = raw / base;
+    var f = m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10;
+    return f * base;
+  }
+  function fmtTick(v, step) {
+    if (Math.abs(v) < 1e-9) return '0';
+    var d = clamp(Math.ceil(-Math.log(step) / Math.LN10), 0, 6);
+    var s = v.toFixed(d);
+    if (s.indexOf('.') >= 0) s = s.replace(/\.?0+$/, '');
+    return s;
+  }
+  function drawGrid() {
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+    var b = worldBounds();
+    var major = niceStep(72);
+    var minor = major / 5;
+    var i, k, x, y;
+    if (minor * view.scale >= 8) {
+      ctx.beginPath();
+      for (k = Math.ceil(b.x0 / minor); k <= Math.floor(b.x1 / minor); k++) { x = Math.round(toScreenX(k * minor)) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+      for (k = Math.ceil(b.y0 / minor); k <= Math.floor(b.y1 / minor); k++) { y = Math.round(toScreenY(k * minor)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      ctx.strokeStyle = 'rgba(47, 107, 255, 0.055)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.beginPath();
+    for (k = Math.ceil(b.x0 / major); k <= Math.floor(b.x1 / major); k++) { x = Math.round(toScreenX(k * major)) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (k = Math.ceil(b.y0 / major); k <= Math.floor(b.y1 / major); k++) { y = Math.round(toScreenY(k * major)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.strokeStyle = 'rgba(47, 107, 255, 0.10)'; ctx.lineWidth = 1; ctx.stroke();
+
+    var ax = toScreenX(0), ay = toScreenY(0);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (ay > -1 && ay < H + 1) { ctx.moveTo(0, Math.round(ay) + 0.5); ctx.lineTo(W, Math.round(ay) + 0.5); }
+    if (ax > -1 && ax < W + 1) { ctx.moveTo(Math.round(ax) + 0.5, 0); ctx.lineTo(Math.round(ax) + 0.5, H); }
+    ctx.stroke();
+
+    var lax = clamp(ax, 34, W - 10), lay = clamp(ay, 16, H - 10);
+    ctx.font = '11px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (k = Math.ceil(b.x0 / major); k <= Math.floor(b.x1 / major); k++) {
+      if (k === 0) continue;
+      var sx = toScreenX(k * major);
+      if (sx < 14 || sx > W - 14) continue;
+      ctx.fillText(fmtTick(k * major, major), sx, Math.min(lay + 5, H - 15));
+    }
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (k = Math.ceil(b.y0 / major); k <= Math.floor(b.y1 / major); k++) {
+      if (k === 0) continue;
+      var sy = toScreenY(k * major);
+      if (sy < 10 || sy > H - 10) continue;
+      ctx.fillText(fmtTick(k * major, major), Math.max(lax - 6, 26), sy);
+    }
+    if (ax > 10 && ax < W - 10 && ay > 10 && ay < H - 10) {
+      ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillText('0', ax - 6, ay + 4);
+    }
+  }
+
+  function evalScope(f) {
+    var sc = {};
+    for (var i = 0; i < f.params.length; i++) sc[f.params[i].name] = f.params[i].value;
+    return sc;
+  }
+  function drawFunctionLine(f) {
+    if (!f.show) return;
+    var sc = evalScope(f);
+    ctx.beginPath();
+    var pen = false, prevY = null;
+    for (var px = -2; px <= W + 2; px += 1) {
+      var wx = (px - W / 2) / view.scale + view.cx;
+      sc.x = wx;
+      var y = f.compiled.evaluate(sc);
+      if (!isFinite(y) || Math.abs(y) > 1e7) { pen = false; prevY = null; continue; }
+      var sy = toScreenY(y), sxp = toScreenX(wx);
+      var brk = pen && prevY !== null && Math.abs(sy - prevY) > Math.max(H * 1.5, 800);
+      if (!pen || brk) { ctx.moveTo(sxp, sy); pen = true; } else { ctx.lineTo(sxp, sy); }
+      prevY = sy;
+    }
+    ctx.strokeStyle = f.color; ctx.lineWidth = 2.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  function drawSequence(f) {
+    if (!f.show) return;
+    var sc = evalScope(f);
+    var b = worldBounds();
+    var n0 = Math.max(1, Math.ceil(b.x0)), n1 = Math.min(600, Math.floor(b.x1));
+    if (n1 - n0 > 400) return;
+    for (var n = n0; n <= n1; n++) {
+      sc.n = n;
+      var y = f.compiled.evaluate(sc);
+      if (!isFinite(y) || Math.abs(y) > 1e7) continue;
+      var sy = toScreenY(y), sx = toScreenX(n);
+      if (sy < -20 || sy > H + 20) continue;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = f.color; ctx.fill();
+      ctx.lineWidth = 1.3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    }
+  }
+
+  function traceSeg(a, b) {
+    var sa = toScreen(a), sb = toScreen(b);
+    ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y);
+  }
+  function clipLineScreen(g) {
+    var p0 = toScreen(g.a);
+    var dx = g.d.x * view.scale, dy = -g.d.y * view.scale;
+    var tmin = -1e12, tmax = 1e12;
+    function clipAxis(p, q, mn, mx) {
+      if (Math.abs(q) < 1e-9) return p >= mn && p <= mx;
+      var t1 = (mn - p) / q, t2 = (mx - p) / q;
+      if (t1 > t2) { var t = t1; t1 = t2; t2 = t; }
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      return tmin <= tmax;
+    }
+    if (!clipAxis(p0.x, dx, -2, W + 2)) return null;
+    if (!clipAxis(p0.y, dy, -2, H + 2)) return null;
+    return [p0.x + tmin * dx, p0.y + tmin * dy, p0.x + tmax * dx, p0.y + tmax * dy];
+  }
+  function traceLine(g) {
+    var c = clipLineScreen(g);
+    if (!c) return false;
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[2], c[3]);
+    return true;
+  }
+  function traceCircle(c) {
+    var cs = toScreen(c.c), rp = c.r * view.scale;
+    ctx.beginPath(); ctx.arc(cs.x, cs.y, rp, 0, Math.PI * 2);
+  }
+  function tracePoly(pts) {
+    var sp = [];
+    for (var i = 0; i < pts.length; i++) { var p = ptOf(pts[i]); if (!p) return false; sp.push(toScreen(p)); }
+    if (sp.length < 3) return false;
+    ctx.beginPath(); ctx.moveTo(sp[0].x, sp[0].y);
+    for (var k = 1; k < sp.length; k++) ctx.lineTo(sp[k].x, sp[k].y);
+    ctx.closePath(); return true;
+  }
+  function drawItems() {
+    var i, it;
+    for (i = 0; i < scene.items.length; i++) {
+      it = scene.items[i];
+      if (it.kind === 'point' || it.kind === 'ink') continue;
+      if (fx && fx.id === it.id) continue;
+      var sel = selection === it.id;
+      var color = it.color || ACCENT;
+      if (it.kind === 'circle') {
+        var cg = circleGeom(it); if (!cg) continue;
+        traceCircle(cg);
+        ctx.fillStyle = rgba(color, 0.035); ctx.fill();
+        if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
+        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+      } else if (it.kind === 'segment') {
+        var a = ptOf(it.p1), b = ptOf(it.p2); if (!a || !b) continue;
+        traceSeg(a, b);
+        if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
+        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.stroke();
+      } else if (it.kind === 'line') {
+        var g = lineGeom(it); if (!g) continue;
+        if (sel) { if (traceLine(g)) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); } }
+        if (traceLine(g)) { ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.stroke(); }
+      } else if (it.kind === 'polygon') {
+        if (!tracePoly(it.pts)) continue;
+        ctx.fillStyle = rgba(color, 0.075); ctx.fill();
+        if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.lineJoin = 'round'; ctx.stroke(); }
+        ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.stroke();
+      }
+    }
+    for (i = 0; i < scene.items.length; i++) {
+      it = scene.items[i];
+      if (it.kind !== 'ink') continue;
+      if (fx && fx.id === it.id) continue;
+      var pts = it.pts; if (!pts || pts.length < 2) continue;
+      ctx.beginPath();
+      var s0 = toScreen(pts[0]); ctx.moveTo(s0.x, s0.y);
+      for (var k = 1; k < pts.length; k++) { var sp = toScreen(pts[k]); ctx.lineTo(sp.x, sp.y); }
+      if (selection === it.id) { ctx.strokeStyle = rgba(ACCENT, 0.2); ctx.lineWidth = 9; ctx.stroke(); }
+      ctx.strokeStyle = it.color || INK; ctx.lineWidth = it.lw || 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    for (i = 0; i < scene.items.length; i++) {
+      it = scene.items[i];
+      if (it.kind !== 'point' || !isFinite(it.x) || !isFinite(it.y)) continue;
+      var sp2 = toScreen(it);
+      var color2 = it.color || ACCENT;
+      if (selection === it.id) {
+        ctx.beginPath(); ctx.arc(sp2.x, sp2.y, 12, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(47, 107, 255, 0.18)'; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(sp2.x, sp2.y, it.dep ? 4.8 : 5.4, 0, Math.PI * 2);
+      if (it.dep) {
+        ctx.fillStyle = color2; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.lineWidth = 2.4; ctx.strokeStyle = color2; ctx.stroke();
+      }
+    }
+  }
+  function drawFx() {
+    if (!fx) return;
+    var t = eo(clamp((performance.now() - fx.t0) / 170, 0, 1));
+    var n = Math.min(fx.from.length, fx.to.length);
+    if (n < 2) return;
+    ctx.beginPath();
+    for (var i = 0; i < n; i++) {
+      var w = { x: lerp(fx.from[i].x, fx.to[i].x, t), y: lerp(fx.from[i].y, fx.to[i].y, t) };
+      var s = toScreen(w);
+      if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+    }
+    ctx.strokeStyle = ACCENT; ctx.lineWidth = 3.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.95; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  function draw() {
+    if (fx && performance.now() - fx.t0 >= 190) fx = null;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawGrid();
+    for (var i = 0; i < scene.funcs.length; i++) drawFunctionLine(scene.funcs[i]);
+    for (var j = 0; j < scene.seqs.length; j++) drawSequence(scene.seqs[j]);
+    drawItems();
+    if (stroke && stroke.pts.length > 1) {
+      ctx.beginPath();
+      var p0 = stroke.pts[0]; ctx.moveTo(p0.x, p0.y);
+      for (var k = 1; k < stroke.pts.length; k++) ctx.lineTo(stroke.pts[k].x, stroke.pts[k].y);
+      ctx.strokeStyle = ACCENT; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    drawFx();
+  }
+
+  /* ============================== handwriting recognition ============================== */
+  function polyLen(pts) { var L = 0; for (var i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]); return L; }
+  function resample(pts, spacing) {
+    if (!pts.length) return [];
+    if (pts.length === 1) return [pts[0], pts[0]];
+    var cum = [0], i;
+    for (i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + dist(pts[i - 1], pts[i]);
+    var L = cum[cum.length - 1];
+    if (L < 1e-6) return [pts[0], pts[0]];
+    var n = Math.max(2, Math.round(L / spacing));
+    var out = [], j = 0;
+    for (var k = 0; k <= n; k++) {
+      var d = L * k / n;
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      var seg = cum[j + 1] - cum[j];
+      var u = seg > 1e-9 ? (d - cum[j]) / seg : 0;
+      out.push({ x: lerp(pts[j].x, pts[j + 1].x, u), y: lerp(pts[j].y, pts[j + 1].y, u) });
+    }
+    return out;
+  }
+  function resampleByCount(pts, n) {
+    if (!pts || pts.length < 2) return pts ? pts.slice() : [];
+    var cum = [0], i;
+    for (i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + dist(pts[i - 1], pts[i]);
+    var L = cum[cum.length - 1];
+    if (L < 1e-9) { var o = []; for (var q = 0; q < n; q++) o.push(pts[0]); return o; }
+    var out = [], j = 0;
+    for (var k = 0; k < n; k++) {
+      var d = L * k / (n - 1);
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      var seg = cum[j + 1] - cum[j];
+      var u = seg > 1e-9 ? (d - cum[j]) / seg : 0;
+      out.push({ x: lerp(pts[j].x, pts[j + 1].x, u), y: lerp(pts[j].y, pts[j + 1].y, u) });
+    }
+    return out;
+  }
+  function median(arr) {
+    var s = arr.slice().sort(function (a, b) { return a - b; });
+    var n = s.length;
+    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+  function fitCircle(pts) {
+    var n = pts.length; if (n < 5) return null;
+    var mx = 0, my = 0, i;
+    for (i = 0; i < n; i++) { mx += pts[i].x; my += pts[i].y; }
+    mx /= n; my /= n;
+    var Suu = 0, Svv = 0, Suv = 0, Suuu = 0, Svvv = 0, Suvv = 0, Suuv = 0;
+    for (i = 0; i < n; i++) {
+      var u = pts[i].x - mx, v = pts[i].y - my;
+      Suu += u * u; Svv += v * v; Suv += u * v;
+      Suuu += u * u * u; Svvv += v * v * v; Suvv += u * v * v; Suuv += u * u * v;
+    }
+    var det = Suu * Svv - Suv * Suv;
+    if (Math.abs(det) < 1e-6) return null;
+    var b1 = 0.5 * (Suuu + Suvv), b2 = 0.5 * (Svvv + Suuv);
+    var uc = (b1 * Svv - b2 * Suv) / det, vc = (b2 * Suu - b1 * Suv) / det;
+    var cx = uc + mx, cy = vc + my;
+    var ds = [];
+    for (i = 0; i < n; i++) ds.push(Math.hypot(pts[i].x - cx, pts[i].y - cy));
+    var r = median(ds);
+    if (!(r > 6) || !isFinite(r)) return null;
+    var sum = 0;
+    for (i = 0; i < n; i++) { var e = ds[i] - r; sum += e * e; }
+    return { cx: cx, cy: cy, r: r, errRatio: Math.sqrt(sum / n) / r };
+  }
+  function circleCoverage(pts, c) {
+    var ang = pts.map(function (p) { return Math.atan2(p.y - c.cy, p.x - c.cx); }).sort(function (a, b) { return a - b; });
+    var maxGap = ang[0] + Math.PI * 2 - ang[ang.length - 1];
+    for (var i = 1; i < ang.length; i++) { var g = ang[i] - ang[i - 1]; if (g > maxGap) maxGap = g; }
+    return { coverage: Math.PI * 2 - maxGap, maxGap: maxGap };
+  }
+  function fitLine(pts) {
+    var n = pts.length; if (n < 3) return null;
+    var mx = 0, my = 0, i;
+    for (i = 0; i < n; i++) { mx += pts[i].x; my += pts[i].y; }
+    mx /= n; my /= n;
+    var cxx = 0, cyy = 0, cxy = 0;
+    for (i = 0; i < n; i++) { var dx = pts[i].x - mx, dy = pts[i].y - my; cxx += dx * dx; cyy += dy * dy; cxy += dx * dy; }
+    var theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    var ux = Math.cos(theta), uy = Math.sin(theta);
+    var ts = [], sum2 = 0;
+    for (i = 0; i < n; i++) {
+      var dx2 = pts[i].x - mx, dy2 = pts[i].y - my;
+      ts.push(dx2 * ux + dy2 * uy);
+      var s = -dx2 * uy + dy2 * ux; sum2 += s * s;
+    }
+    var t0 = ts[0], t1 = ts[n - 1];
+    var rms = Math.sqrt(sum2 / n);
+    return {
+      x1: mx + ux * t0, y1: my + uy * t0, x2: mx + ux * t1, y2: my + uy * t1,
+      length: Math.abs(t1 - t0), rms: rms
+    };
+  }
+  function rdp(points, eps) {
+    if (points.length < 3) return points.slice();
+    var keep = new Array(points.length); keep[0] = keep[points.length - 1] = true;
+    var stack = [[0, points.length - 1]];
+    while (stack.length) {
+      var seg = stack.pop(), a = seg[0], b = seg[1];
+      var maxD = -1, idx = -1;
+      var ax = points[a].x, ay = points[a].y, bx = points[b].x, by = points[b].y;
+      for (var i = a + 1; i < b; i++) {
+        var d = distPointSegXY(points[i].x, points[i].y, ax, ay, bx, by);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > eps && idx > 0) { keep[idx] = true; stack.push([a, idx]); stack.push([idx, b]); }
+    }
+    var out = [];
+    for (var k = 0; k < points.length; k++) if (keep[k]) out.push(points[k]);
+    return out;
+  }
+  function rdpClosed(pts, eps) {
+    var n = pts.length, i;
+    var cx = 0, cy = 0;
+    for (i = 0; i < n; i++) { cx += pts[i].x; cy += pts[i].y; }
+    cx /= n; cy /= n;
+    var start = 0, best = -1;
+    for (i = 0; i < n; i++) { var d2 = (pts[i].x - cx) * (pts[i].x - cx) + (pts[i].y - cy) * (pts[i].y - cy); if (d2 > best) { best = d2; start = i; } }
+    var rot = [];
+    for (var k = 0; k < n; k++) rot.push(pts[(start + k) % n]);
+    rot.push(pts[start]);
+    var simp = rdp(rot, eps);
+    if (simp.length > 1 && dist(simp[0], simp[simp.length - 1]) < 1e-6) simp.pop();
+    var out = [];
+    for (i = 0; i < simp.length; i++) if (!out.length || dist(out[out.length - 1], simp[i]) > 0.8) out.push(simp[i]);
+    if (out.length > 1 && dist(out[0], out[out.length - 1]) < 0.8) out.pop();
+    // drop collinear seam points
+    var tol = Math.max(4, eps * 0.8), changed = true;
+    while (changed && out.length > 3) {
+      changed = false;
+      for (i = 0; i < out.length; i++) {
+        var prev = out[(i - 1 + out.length) % out.length], cur = out[i], next = out[(i + 1) % out.length];
+        var dd = distPointSeg(cur, prev, next);
+        var v1x = prev.x - cur.x, v1y = prev.y - cur.y, v2x = next.x - cur.x, v2y = next.y - cur.y;
+        var dot = v1x * v2x + v1y * v2y;
+        if (dd < tol && dot < 0) { out.splice(i, 1); changed = true; break; }
+      }
+    }
+    return out;
+  }
+  function angleAt(prev, cur, next) {
+    var ax = prev.x - cur.x, ay = prev.y - cur.y, bx = next.x - cur.x, by = next.y - cur.y;
+    var c = (ax * bx + ay * by) / ((Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1);
+    return Math.acos(clamp(c, -1, 1)) * 180 / Math.PI;
+  }
+  function buildRect(verts, pts) {
+    var bestLen = -1, ang = 0, i;
+    for (i = 0; i < verts.length; i++) {
+      var a = verts[i], b = verts[(i + 1) % verts.length];
+      var len = dist(a, b);
+      if (len > bestLen) { bestLen = len; ang = Math.atan2(b.y - a.y, b.x - a.x); }
+    }
+    var snaps = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+    if (Math.abs(ang - snaps) < 9 * Math.PI / 180) ang = snaps;
+    var ux = Math.cos(ang), uy = Math.sin(ang), vx = -uy, vy = ux;
+    var minU = 1e9, maxU = -1e9, minV = 1e9, maxV = -1e9;
+    for (i = 0; i < pts.length; i++) {
+      var U = pts[i].x * ux + pts[i].y * uy;
+      var V = pts[i].x * vx + pts[i].y * vy;
+      if (U < minU) minU = U; if (U > maxU) maxU = U;
+      if (V < minV) minV = V; if (V > maxV) maxV = V;
+    }
+    function corner(U, V) { return { x: U * ux + V * vx, y: U * uy + V * vy }; }
+    return [corner(minU, minV), corner(maxU, minV), corner(maxU, maxV), corner(minU, maxV)];
+  }
+  function recognize(raw) {
+    if (!raw || raw.length < 4) return null;
+    var pts = resample(raw, 2.5);
+    var n = pts.length;
+    if (n < 5) return null;
+    var L = polyLen(pts);
+    if (L < 28) return null;
+    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (var i = 0; i < n; i++) {
+      if (pts[i].x < minX) minX = pts[i].x; if (pts[i].x > maxX) maxX = pts[i].x;
+      if (pts[i].y < minY) minY = pts[i].y; if (pts[i].y > maxY) maxY = pts[i].y;
+    }
+    var bw = maxX - minX, bh = maxY - minY;
+    var dSE = dist(pts[0], pts[n - 1]);
+    var closed = dSE < Math.max(30, 0.17 * L);
+
+    // circle
+    var c = fitCircle(pts);
+    if (c) {
+      var cov = circleCoverage(pts, c);
+      if (c.r >= 10 && c.errRatio <= 0.12 && cov.coverage >= 5.0 && cov.maxGap <= 1.4) {
+        if (Math.abs(bw - bh) / Math.max(bw, bh, 1) <= 0.3) return { type: 'circle', cx: c.cx, cy: c.cy, r: c.r };
+      }
+    }
+    // straight line
+    if (!closed) {
+      var ln = fitLine(pts);
+      if (ln && ln.length >= 26 && ln.rms / ln.length <= 0.045 && ln.length / Math.max(1, 2 * ln.rms) >= 7) {
+        return { type: 'line', x1: ln.x1, y1: ln.y1, x2: ln.x2, y2: ln.y2 };
+      }
+    }
+    // closed polygons
+    if (closed && L >= 60) {
+      var verts = rdpClosed(pts, Math.max(6, 0.026 * L));
+      var k = verts.length;
+      if (k === 3) return { type: 'poly', pts: verts };
+      if (k === 4) {
+        var ok = true;
+        for (var j = 0; j < 4; j++) {
+          var a = angleAt(verts[(j + 3) % 4], verts[j], verts[(j + 1) % 4]);
+          if (a < 62 || a > 118) { ok = false; break; }
+        }
+        if (ok) return { type: 'rect', pts: buildRect(verts, pts) };
+        return { type: 'poly', pts: verts };
+      }
+      if (k >= 5 && k <= 7) return { type: 'poly', pts: verts };
+    }
+    return null;
+  }
+
+  /* ============================== handwriting -> objects ============================== */
+  function outlineOf(it) {
+    if (it.kind === 'circle') {
+      var c = circleGeom(it); if (!c) return null;
+      var out = [];
+      for (var k = 0; k <= 64; k++) { var a = k / 64 * Math.PI * 2; out.push({ x: c.c.x + Math.cos(a) * c.r, y: c.c.y + Math.sin(a) * c.r }); }
+      return out;
+    }
+    if (it.kind === 'polygon') {
+      var ps = [];
+      for (var i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (p) ps.push({ x: p.x, y: p.y }); }
+      if (ps.length < 3) return null;
+      ps.push(ps[0]);
+      return resampleByCount(ps, 65);
+    }
+    return null;
+  }
+  function startFx(item, screenPts) {
+    var target = outlineOf(item);
+    if (!target || target.length < 3) return;
+    var from = resampleByCount(screenPts, 65).map(toWorld);
+    fx = { id: item.id, from: from, to: target, t0: performance.now() };
+  }
+  function rejectStroke(ptsScreen) {
+    // keep as ink
+    pushHistory();
+    var wpts = resample(ptsScreen, 3.2).map(toWorld);
+    addItem({ kind: 'ink', pts: wpts, color: INK, lw: 2.4 });
+    afterChange();
+    toast('未识别为规则图形，已保留手绘笔迹', 1300);
+  }
+  function acceptStroke(ptsScreen) {
+    var rec = null;
+    try { rec = recognize(ptsScreen); } catch (_) { rec = null; }
+    if (!rec) { rejectStroke(ptsScreen); return; }
+    pushHistory();
+    var created = null, msg = '', fxItem = null;
+    if (rec.type === 'circle') {
+      var cw = toWorld({ x: rec.cx, y: rec.cy });
+      var rw = rec.r / view.scale;
+      var pc = addItem({ kind: 'point', x: cw.x, y: cw.y, dep: null, color: ACCENT });
+      var pr = addItem({ kind: 'point', x: cw.x + rw, y: cw.y, dep: null, color: ACCENT });
+      created = addItem({ kind: 'circle', p1: pc.id, p2: pr.id, color: ACCENT });
+      fxItem = created;
+      msg = '已规整为圆 · r = ' + fnum(rw);
+    } else if (rec.type === 'line') {
+      var a = addItem({ kind: 'point', x: toWorld({ x: rec.x1, y: rec.y1 }).x, y: toWorld({ x: rec.x1, y: rec.y1 }).y, dep: null, color: ACCENT });
+      var b = addItem({ kind: 'point', x: toWorld({ x: rec.x2, y: rec.y2 }).x, y: toWorld({ x: rec.x2, y: rec.y2 }).y, dep: null, color: ACCENT });
+      created = addItem({ kind: 'segment', p1: a.id, p2: b.id, color: ACCENT });
+      msg = '已规整为线段';
+    } else if (rec.type === 'rect' || rec.type === 'poly') {
+      var ids = [];
+      for (var i = 0; i < rec.pts.length; i++) {
+        var w = toWorld(rec.pts[i]);
+        ids.push(addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT }).id);
+      }
+      created = addItem({ kind: 'polygon', pts: ids, color: ACCENT });
+      fxItem = created;
+      if (rec.type === 'rect') {
+        var l0 = dist(rec.pts[0], rec.pts[1]), l1 = dist(rec.pts[1], rec.pts[2]);
+        var ratio = Math.min(l0, l1) / Math.max(l0, l1, 1);
+        msg = ratio > 0.9 ? '已规整为正方形' : '已规整为矩形';
+      } else if (rec.pts.length === 3) msg = '已规整为三角形';
+      else msg = '已规整为' + rec.pts.length + '边形';
+    }
+    if (!created) { hist.pop(); rejectStroke(ptsScreen); return; }
+    if (fxItem) startFx(fxItem, ptsScreen);
+    afterChange();
+    toast(msg, 1500);
+  }
+  function finishStroke(pts) {
+    if (!pts || pts.length < 3) { schedule(); return; }
+    var L = 0;
+    for (var i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]);
+    if (L < 18) { schedule(); return; }
+    acceptStroke(pts);
+  }
+
+  /* ============================== mutations / UI sync ============================== */
+  function updateEmpty() {
+    var has = scene.items.length + scene.funcs.length + scene.seqs.length > 0;
+    document.body.classList.toggle('has-content', has);
+  }
+  function updateDelBtn() { $('#delBtn').disabled = !selection; }
+  function afterChange() {
+    computeAll();
+    updateEmpty(); updateDelBtn(); updateHistBtns();
+    persist();
+    schedule();
+  }
+  function removeWithDependents(id) {
+    var kill = {}; kill[id] = true;
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 0; i < scene.items.length; i++) {
+        var it = scene.items[i];
+        if (kill[it.id]) continue;
+        var refs = refsOf(it);
+        for (var j = 0; j < refs.length; j++) {
+          if (kill[refs[j]]) { kill[it.id] = true; changed = true; break; }
+        }
+      }
+    }
+    scene.items = scene.items.filter(function (it) { return !kill[it.id]; });
+    rebuildMap();
+  }
+  function deleteSelected() {
+    if (!selection) return;
+    pushHistory();
+    removeWithDependents(selection);
+    selection = null;
+    fx = null;
+    afterChange();
+  }
+  function clearAll() {
+    if (!scene.items.length && !scene.funcs.length && !scene.seqs.length) return;
+    pushHistory();
+    scene.items = []; scene.funcs = []; scene.seqs = []; scene.map = new Map();
+    selection = null; pending.points = []; pending.objs = []; fx = null;
+    renderFnList(); renderSeqList();
+    afterChange();
+    toast('已清空画板', 1100);
+  }
+  function pickOrCreatePoint(s, w) {
+    var near = hitPoint(s, 24);
+    if (near) return near.id;
+    var p = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+    return p.id;
+  }
+  function finishPolygon() {
+    var ids = pending.points.slice();
+    pending.points = [];
+    if (ids.length < 3) return;
+    pushHistory();
+    addItem({ kind: 'polygon', pts: ids, color: ACCENT });
+    afterChange();
+  }
+
+  var HINTS = {
+    move: '拖动空白平移 · 双指缩放 · 拖动点改变图形',
+    pen: '手绘：圆 / 线段 / 矩形 / 三角形（抬笔自动规整）',
+    point: '点空白处加点；点在线或圆上会吸附为可拖动点',
+    segment: '依次点两个点（空白处会自动新建点）',
+    line: '依次点两个点，生成一条直线',
+    circle: '先点圆心，再点圆上一点',
+    polygon: '依次点选顶点，点回起点闭合（至少 3 个点）',
+    midpoint: '点一条线段，或依次点两个点',
+    intersect: '依次点两个对象（线、线段或圆）',
+    perp: '先点一条线，再点一个点',
+    para: '先点一条线，再点一个点'
+  };
+  function setTool(t) {
+    tool = t; pending.points = []; pending.objs = [];
+    var btns = document.querySelectorAll('.tbtn');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.tool === t);
+    document.body.className = 'tool-' + t + (scene.items.length + scene.funcs.length + scene.seqs.length ? ' has-content' : '');
+    updateHint();
+    schedule();
+  }
+  function updateHint() {
+    var h = HINTS[tool] || '';
+    if (pending.points.length) h += ' · 已选 ' + pending.points.length + ' 个点';
+    if (pending.objs.length) h += ' · 已选 1 个对象';
+    var elh = $('#hint');
+    if (elh.textContent !== h) elh.textContent = h;
+  }
+
+  function handleTap(w, s) {
+    if (tool === 'move') {
+      var p = hitPoint(s, 20);
+      if (p) { selection = p.id; updateDelBtn(); schedule(); return; }
+      var o = hitShape(s, 16);
+      selection = o ? o.id : null; updateDelBtn(); schedule(); return;
+    }
+    if (tool === 'point') {
+      if (hitPoint(s, 18)) return;
+      var obj = hitObject(s, 12);
+      if (obj) {
+        pushHistory();
+        addItem({ kind: 'point', dep: 'glider', on: obj.id, t: paramOnObject(obj, w), color: ACCENT });
+        computeAll(); afterChange();
+        toast('已创建可拖动的点（点在对象上）', 1200);
+      } else {
+        pushHistory();
+        addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+        afterChange();
+      }
+      return;
+    }
+    if (tool === 'segment' || tool === 'line' || tool === 'circle') {
+      if (!pending.points.length) pushHistory();
+      var pid = pickOrCreatePoint(s, w);
+      pending.points.push(pid);
+      if (pending.points.length === 2) {
+        var a = pending.points[0], b = pending.points[1];
+        pending.points = [];
+        if (a === b) { toast('需要两个不同的点'); updateHint(); schedule(); return; }
+        if (tool === 'segment') addItem({ kind: 'segment', p1: a, p2: b, color: ACCENT });
+        else if (tool === 'line') addItem({ kind: 'line', def: { type: '2p', p1: a, p2: b }, color: ACCENT });
+        else addItem({ kind: 'circle', p1: a, p2: b, color: ACCENT });
+        afterChange();
+      } else { updateHint(); afterChange(); }
+      return;
+    }
+    if (tool === 'polygon') {
+      if (pending.points.length >= 3) {
+        var first = getItem(pending.points[0]);
+        if (first) {
+          var fs = toScreen(first);
+          if (Math.hypot(s.x - fs.x, s.y - fs.y) < 28) { finishPolygon(); return; }
+        }
+      }
+      var near = hitPoint(s, 22);
+      if (near) {
+        if (pending.points.indexOf(near.id) >= 0) return;
+        pending.points.push(near.id);
+      } else {
+        pushHistory();
+        var np = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+        pending.points.push(np.id);
+      }
+      updateHint(); afterChange();
+      return;
+    }
+    if (tool === 'midpoint') {
+      var segHit = hitKind(s, 12, ['segment']);
+      if (segHit) {
+        pushHistory();
+        addItem({ kind: 'point', dep: 'mid', a: segHit.p1, b: segHit.p2, color: ACCENT });
+        pending.points = []; computeAll(); afterChange(); return;
+      }
+      var ph = hitPoint(s, 22);
+      if (ph) {
+        pending.points.push(ph.id);
+        if (pending.points.length === 2) {
+          var a2 = pending.points[0], b2 = pending.points[1];
+          pending.points = [];
+          if (a2 !== b2) { pushHistory(); addItem({ kind: 'point', dep: 'mid', a: a2, b: b2, color: ACCENT }); computeAll(); afterChange(); return; }
+        }
+        updateHint(); schedule();
+      }
+      return;
+    }
+    if (tool === 'intersect') {
+      var oh = hitObject(s, 14);
+      if (!oh) { toast('请点在线、线段或圆上', 1100); return; }
+      pending.objs.push(oh.id);
+      if (pending.objs.length === 2) {
+        var A = getItem(pending.objs[0]), B = getItem(pending.objs[1]);
+        pending.objs = [];
+        if (!A || !B || A.id === B.id) { toast('请点两个不同的对象', 1100); return; }
+        var pts = intersectObjects(A, B);
+        if (!pts.length) { toast('这两个对象没有交点', 1200); updateHint(); return; }
+        var bi = 0, bd = Infinity;
+        for (var i = 0; i < pts.length; i++) { var sp = toScreen(pts[i]); var dd = Math.hypot(sp.x - s.x, sp.y - s.y); if (dd < bd) { bd = dd; bi = i; } }
+        pushHistory();
+        addItem({ kind: 'point', dep: 'inter', a: A.id, b: B.id, idx: bi, color: ACCENT });
+        computeAll(); afterChange();
+      } else { updateHint(); schedule(); }
+      return;
+    }
+    if (tool === 'perp' || tool === 'para') {
+      if (!pending.objs.length) {
+        var lh = hitKind(s, 14, ['segment', 'line']);
+        if (!lh) { toast('先点一条线或线段', 1100); return; }
+        pushHistory();
+        pending.objs.push(lh.id); updateHint(); return;
+      }
+      var lineId = pending.objs[0]; pending.objs = [];
+      var pid3 = pickOrCreatePoint(s, w);
+      addItem({ kind: 'line', def: { type: tool === 'perp' ? 'perp' : 'para', pt: pid3, line: lineId }, color: ACCENT });
+      afterChange();
+      return;
+    }
+  }
+
+  /* ============================== panel & lists ============================== */
+  function paramRow(p, owner) {
+    var row = el('div', 'prow');
+    row.appendChild(el('label', null, p.name));
+    var inp = document.createElement('input');
+    inp.type = 'range'; inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = p.value;
+    var val = el('b', null, Number(p.value).toFixed(1));
+    var busy = false;
+    inp.addEventListener('pointerdown', function () { if (!busy) { pushHistory(); busy = true; } });
+    inp.addEventListener('keydown', function () { if (!busy) { pushHistory(); busy = true; } });
+    inp.addEventListener('input', function () {
+      p.value = parseFloat(inp.value); val.textContent = Number(p.value).toFixed(1);
+      if (owner && owner.kind === 'seq') updateSeqMeta(owner);
+      schedule();
+    });
+    inp.addEventListener('change', function () { busy = false; persist(); });
+    row.appendChild(inp); row.appendChild(val);
+    return row;
+  }
+  function evalTerms(f, count) {
+    var sc = evalScope(f);
+    var out = [];
+    for (var n = 1; n <= count; n++) {
+      sc.n = n;
+      var y = f.compiled.evaluate(sc);
+      out.push('a' + n + '=' + (isFinite(y) ? (Math.round(y * 1000) / 1000) : '—'));
+    }
+    return out.join('   ');
+  }
+  function updateSeqMeta(f) {
+    if (!f._metaEl) return;
+    try { f._metaEl.textContent = evalTerms(f, 5); } catch (_) {}
+  }
+  function itemCard(kindOwner) {
+    var f = kindOwner;
+    var card = el('div', 'fcard');
+    var row = el('div', 'frow');
+    var dot = el('span', 'dot'); dot.style.background = f.color;
+    var ex = el('span', 'fexpr', (f.kind === 'seq' ? 'aₙ = ' : 'y = ') + f.expr);
+    var eye = el('button', f.show ? '' : 'off', f.show ? '◉' : '○');
+    eye.type = 'button'; eye.title = '显示 / 隐藏';
+    eye.addEventListener('click', function () {
+      f.show = !f.show; eye.textContent = f.show ? '◉' : '○'; eye.className = f.show ? '' : 'off';
+      persist(); schedule();
+    });
+    var del = el('button', null, '✕'); del.type = 'button'; del.title = '删除';
+    del.addEventListener('click', function () {
+      pushHistory();
+      var arr = f.kind === 'seq' ? scene.seqs : scene.funcs;
+      var i = arr.indexOf(f); if (i >= 0) arr.splice(i, 1);
+      if (f.kind === 'seq') renderSeqList(); else renderFnList();
+      afterChange();
+    });
+    row.appendChild(dot); row.appendChild(ex); row.appendChild(eye); row.appendChild(del);
+    card.appendChild(row);
+    for (var i = 0; i < f.params.length; i++) {
+      card.appendChild(paramRow(f.params[i], f));
+    }
+    if (f.kind === 'seq') {
+      var meta = el('div', 'smeta', '');
+      f._metaEl = meta;
+      card.appendChild(meta);
+      updateSeqMeta(f);
+    }
+    return card;
+  }
+  function renderFnList() {
+    var box = $('#fnList'); box.textContent = '';
+    if (!scene.funcs.length) { box.appendChild(el('div', 'emptyList', '还没有函数，输入后点“添加”')); return; }
+    for (var i = 0; i < scene.funcs.length; i++) { scene.funcs[i].kind = 'func'; box.appendChild(itemCard(scene.funcs[i])); }
+  }
+  function renderSeqList() {
+    var box = $('#seqList'); box.textContent = '';
+    if (!scene.seqs.length) { box.appendChild(el('div', 'emptyList', '还没有数列，输入后点“添加”')); return; }
+    for (var i = 0; i < scene.seqs.length; i++) { scene.seqs[i].kind = 'seq'; box.appendChild(itemCard(scene.seqs[i])); }
+  }
+  function addFunction(expr) {
+    var c;
+    try { c = compileExpr(expr, 'x'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
+    pushHistory();
+    var f = {
+      id: nid('f'), kind: 'func', expr: preprocess(expr), color: COLORS[scene.funcs.length % COLORS.length], show: true,
+      params: c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }),
+      compiled: c
+    };
+    scene.funcs.push(f);
+    renderFnList(); afterChange();
+    return f;
+  }
+  function addSequence(expr) {
+    var c;
+    try { c = compileExpr(expr, 'n'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
+    pushHistory();
+    var f = {
+      id: nid('s'), kind: 'seq', expr: preprocess(expr), color: COLORS[(scene.seqs.length + 3) % COLORS.length], show: true,
+      params: c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }),
+      compiled: c
+    };
+    scene.seqs.push(f);
+    renderSeqList(); afterChange();
+    return f;
+  }
+
+  var toastTimer = 0;
+  function toast(msg, ms) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 1500);
+  }
+  function openPanel(open) {
+    var p = $('#panel');
+    var now = arguments.length ? !!open : !p.classList.contains('open');
+    p.classList.toggle('open', now);
+    $('#panelBtn').classList.toggle('on', now);
+  }
+
+  /* ============================== pointer input ============================== */
+  function evPos(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function beginGesture(a, b) {
+    var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    gesture = { d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), world: toWorld(mid), scale0: view.scale };
+  }
+  function updateGesture() {
+    var arr = Array.from(pointers.values());
+    if (arr.length < 2) return;
+    var a = arr[0], b = arr[1];
+    var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    var d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    var sc = clamp(gesture.scale0 * d / gesture.d0, 14, 360);
+    view.scale = sc;
+    view.cx = gesture.world.x - (mid.x - W / 2) / sc;
+    view.cy = gesture.world.y + (mid.y - H / 2) / sc;
+    schedule();
+  }
+  function startStroke(e, s) {
+    if (stroke) return;
+    stroke = { pointerId: e.pointerId, pts: [{ x: s.x, y: s.y }] };
+    fx = null; selection = null; updateDelBtn();
+    schedule();
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var s = evPos(e);
+    if (e.pointerType === 'pen') { penActiveUntil = performance.now() + 1500; }
+    else if (e.pointerType === 'touch' && performance.now() < penActiveUntil) { e.preventDefault(); return; }
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
+    if (pointers.size === 2) {
+      stroke = null; drag = null; pan = null; tap = null;
+      var arr = Array.from(pointers.values());
+      beginGesture(arr[0], arr[1]);
+      schedule();
+      return;
+    }
+    if (pointers.size > 2) return;
+    if (tool === 'pen') { startStroke(e, s); return; }
+    if (tool === 'move') {
+      var p = hitPoint(s, e.pointerType === 'touch' ? 24 : 18);
+      if (p && (!p.dep || p.dep === 'glider')) {
+        drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false };
+        return;
+      }
+      tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false };
+      return;
+    }
+    tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false, construct: true };
+  });
+
+  cv.addEventListener('pointermove', function (e) {
+    var s = evPos(e);
+    if (pointers.has(e.pointerId)) { var pp = pointers.get(e.pointerId); pp.x = s.x; pp.y = s.y; }
+    if (gesture) { if (pointers.size >= 2) updateGesture(); return; }
+    if (!pointers.has(e.pointerId)) return;
+    if (ignoreUntilEmpty) return;
+    if (stroke && stroke.pointerId === e.pointerId) {
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+      if (evs && evs.length) { for (var i = 0; i < evs.length; i++) stroke.pts.push(evPos(evs[i])); }
+      else stroke.pts.push(s);
+      schedule();
+      return;
+    }
+    if (drag) {
+      if (Math.hypot(s.x - drag.x0, s.y - drag.y0) > 3) drag.moved = true;
+      if (drag.moved) {
+        if (!drag.pushed) { pushHistory(); drag.pushed = true; }
+        dragPointTo(getItem(drag.id), toWorld(s));
+        schedule();
+      }
+      return;
+    }
+    if (tap) {
+      if (Math.hypot(s.x - tap.sx, s.y - tap.sy) > 7) tap.moved = true;
+      if (tap.moved && tool === 'move') {
+        if (!pan) pan = { x0: tap.sx, y0: tap.sy, cx0: view.cx, cy0: view.cy, pointerId: e.pointerId };
+        view.cx = pan.cx0 - (s.x - pan.x0) / view.scale;
+        view.cy = pan.cy0 + (s.y - pan.y0) / view.scale;
+        schedule();
+      }
+      return;
+    }
+  });
+
+  function endPointer(e) {
+    var wasCancel = e.type === 'pointercancel';
+    pointers.delete(e.pointerId);
+    if (gesture) {
+      if (pointers.size < 2) {
+        gesture = null;
+        if (pointers.size > 0) ignoreUntilEmpty = true;
+      }
+      return;
+    }
+    if (pointers.size === 0) ignoreUntilEmpty = false;
+    if (stroke && stroke.pointerId === e.pointerId) {
+      var st = stroke; stroke = null;
+      if (!wasCancel) finishStroke(st.pts); else schedule();
+      return;
+    }
+    if (drag && drag.pointerId === e.pointerId) {
+      var d = drag; drag = null;
+      if (!d.moved) { selection = d.id; updateDelBtn(); }
+      persist(); schedule();
+      return;
+    }
+    if (pan && pan.pointerId === e.pointerId) { pan = null; persist(); return; }
+    if (tap && tap.pointerId === e.pointerId) {
+      var tp = tap; tap = null;
+      if (!tp.moved && !wasCancel) handleTap(toWorld({ x: tp.sx, y: tp.sy }), { x: tp.sx, y: tp.sy });
+      return;
+    }
+  }
+  cv.addEventListener('pointerup', endPointer);
+  cv.addEventListener('pointercancel', endPointer);
+  cv.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var s = evPos(e), w = toWorld(s);
+    var sc = clamp(view.scale * Math.exp(-e.deltaY * 0.0012), 14, 360);
+    view.scale = sc;
+    view.cx = w.x - (s.x - W / 2) / sc;
+    view.cy = w.y + (s.y - H / 2) / sc;
+    schedule();
+  }, { passive: false });
+
+  /* ============================== UI bindings ============================== */
+  function bindUI() {
+    var tb = document.querySelectorAll('.tbtn');
+    for (var i = 0; i < tb.length; i++) {
+      tb[i].addEventListener('click', function () { setTool(this.dataset.tool); });
+    }
+    $('#undoBtn').addEventListener('click', undo);
+    $('#redoBtn').addEventListener('click', redo);
+    $('#delBtn').addEventListener('click', deleteSelected);
+    $('#clearBtn').addEventListener('click', clearAll);
+    $('#panelBtn').addEventListener('click', function () { openPanel(); });
+    $('#panelClose').addEventListener('click', function () { openPanel(false); });
+    $('#fnAdd').addEventListener('click', function () {
+      var inp = $('#fnInput'); var v = inp.value.trim();
+      if (!v) { toast('请输入函数表达式，如 x^2 - 2x - 3', 1500); return; }
+      var f = addFunction(v); if (f) { inp.value = ''; toast('已添加 y = ' + f.expr, 1300); }
+    });
+    $('#seqAdd').addEventListener('click', function () {
+      var inp = $('#seqInput'); var v = inp.value.trim();
+      if (!v) { toast('请输入数列通项，如 1/n', 1500); return; }
+      var f = addSequence(v); if (f) { inp.value = ''; toast('已添加 aₙ = ' + f.expr, 1300); }
+    });
+    $('#fnInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#fnAdd').click(); });
+    $('#seqInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#seqAdd').click(); });
+    var fc = document.querySelectorAll('#fnChips .chip');
+    for (var a = 0; a < fc.length; a++) fc[a].addEventListener('click', function () { $('#fnInput').value = this.dataset.fn; $('#fnInput').focus(); });
+    var sc = document.querySelectorAll('#seqChips .chip');
+    for (var b = 0; b < sc.length; b++) sc[b].addEventListener('click', function () { $('#seqInput').value = this.dataset.seq; $('#seqInput').focus(); });
+
+    window.addEventListener('keydown', function (e) {
+      var tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      var key = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
+      else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
+      else if (e.key === 'Escape') { pending.points = []; pending.objs = []; selection = null; updateHint(); updateDelBtn(); schedule(); }
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
+    }
+    window.addEventListener('resize', sizeCanvas);
+  }
+
+  /* ============================== init & API ============================== */
+  function init() {
+    bindUI();
+    sizeCanvas();
+    setTool('move');
+    var had = loadSaved();
+    if (!had) { updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
+    else { renderFnList(); renderSeqList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
+  }
+  init();
+
+  window.__mathboard = {
+    state: function () {
+      return {
+        items: scene.items.length,
+        kinds: scene.items.map(function (i) { return i.kind + (i.dep ? ':' + i.dep : ''); }),
+        funcs: scene.funcs.map(function (f) { return f.expr; }),
+        seqs: scene.seqs.map(function (f) { return f.expr; }),
+        view: { cx: view.cx, cy: view.cy, scale: view.scale },
+        selection: selection,
+        tool: tool
+      };
+    },
+    addFunction: addFunction,
+    addSequence: addSequence,
+    setTool: setTool,
+    undo: undo,
+    redo: redo,
+    clear: clearAll,
+    recognize: recognize,
+    openPanel: function () { openPanel(true); },
+    closePanel: function () { openPanel(false); },
+    setView: function (cx, cy, scale) { view.cx = cx; view.cy = cy; if (scale) view.scale = scale; schedule(); },
+    toScreen: toScreen,
+    toWorld: toWorld,
+    dump: function () { return JSON.parse(JSON.stringify(scene.items)); },
+    setParam: function (expr, name, val) { var all = scene.funcs.concat(scene.seqs); for (var i = 0; i < all.length; i++) { if (all[i].expr === expr) { for (var k = 0; k < all[i].params.length; k++) if (all[i].params[k].name === name) all[i].params[k].value = val; schedule(); return true; } } return false; }
+  };
+})();

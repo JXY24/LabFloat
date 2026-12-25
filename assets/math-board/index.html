@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>数学画板</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="tool-move">
+<div id="app">
+  <header>
+    <div class="brand">
+      <span class="logo">∑</span>
+      <div>
+        <b>数学画板</b>
+        <em>函数 · 数列 · 手绘规整 · 动态几何</em>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="hbtn" id="undoBtn" type="button" title="撤销">撤销</button>
+      <button class="hbtn" id="redoBtn" type="button" title="重做">重做</button>
+      <button class="hbtn" id="delBtn" type="button" title="删除选中对象">删除</button>
+      <button class="hbtn" id="clearBtn" type="button" title="清空画板">清空</button>
+      <button class="hbtn primary" id="panelBtn" type="button" title="函数与数列">函数 / 数列</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <canvas id="cv"></canvas>
+
+    <div id="empty">
+      <h3>手绘一个圆试试</h3>
+      <p>下方选「手绘」画圆、线段、矩形或三角形，抬笔自动规整<br>右上角「函数 / 数列」可添加 y = f(x) 与 aₙ</p>
+    </div>
+
+    <div id="hint"></div>
+    <div id="toast"></div>
+
+    <div id="toolbar" role="toolbar" aria-label="画板工具">
+      <button class="tbtn active" data-tool="move" type="button">移动</button>
+      <button class="tbtn" data-tool="pen" type="button">手绘</button>
+      <button class="tbtn" data-tool="point" type="button">点</button>
+      <button class="tbtn" data-tool="segment" type="button">线段</button>
+      <button class="tbtn" data-tool="line" type="button">直线</button>
+      <button class="tbtn" data-tool="circle" type="button">圆</button>
+      <button class="tbtn" data-tool="polygon" type="button">多边形</button>
+      <button class="tbtn" data-tool="midpoint" type="button">中点</button>
+      <button class="tbtn" data-tool="intersect" type="button">交点</button>
+      <button class="tbtn" data-tool="perp" type="button">垂线</button>
+      <button class="tbtn" data-tool="para" type="button">平行线</button>
+    </div>
+
+    <aside id="panel" aria-label="函数与数列">
+      <div class="phead">
+        <b>函数 / 数列</b>
+        <button class="pclose" id="panelClose" type="button">✕</button>
+      </div>
+      <div class="pbody">
+        <div class="psec">函数 y = f(x)</div>
+        <div class="addrow">
+          <input id="fnInput" type="text" placeholder="如 x^2 - 2x - 3" autocomplete="off" spellcheck="false">
+          <button id="fnAdd" type="button">添加</button>
+        </div>
+        <div class="chips" id="fnChips">
+          <button class="chip" data-fn="x^2 - 2x - 3" type="button">x²−2x−3</button>
+          <button class="chip" data-fn="sin(x)" type="button">sin(x)</button>
+          <button class="chip" data-fn="1/x" type="button">1/x</button>
+          <button class="chip" data-fn="a(x-h)^2 + k" type="button">a(x−h)²+k</button>
+          <button class="chip" data-fn="sqrt(x)" type="button">√x</button>
+          <button class="chip" data-fn="abs(x)" type="button">|x|</button>
+        </div>
+        <div class="flist" id="fnList"></div>
+
+        <div class="psec" style="margin-top:16px">数列 aₙ（n = 1, 2, 3 …）</div>
+        <div class="addrow">
+          <input id="seqInput" type="text" placeholder="如 1/n 或 2n - 1" autocomplete="off" spellcheck="false">
+          <button id="seqAdd" type="button">添加</button>
+        </div>
+        <div class="chips" id="seqChips">
+          <button class="chip" data-seq="1/n" type="button">1/n</button>
+          <button class="chip" data-seq="(1+1/n)^n" type="button">(1+1/n)ⁿ</button>
+          <button class="chip" data-seq="2n - 1" type="button">2n−1</button>
+          <button class="chip" data-seq="1/2^n" type="button">1/2ⁿ</button>
+          <button class="chip" data-seq="a + (n-1)d" type="button">a+(n−1)d</button>
+        </div>
+        <div class="flist" id="seqList"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<script src="board.js"></script>
+</body>
+</html>

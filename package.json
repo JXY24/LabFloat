@@ -50,6 +50,10 @@
         "to": "demo-lab"
       },
       {
+        "from": "assets/math-board",
+        "to": "math-board"
+      },
+      {
         "from": "assets/icon.ico",
         "to": "icon.ico"
       },
