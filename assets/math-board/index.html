@@ -23,7 +23,7 @@
       <button class="hbtn" id="clearBtn" type="button" title="清空画板">清空</button>
       <button class="hbtn" id="measureBtn" type="button" title="显示所有图形的长度 / 半径 / 面积">标注</button>
       <button class="hbtn" id="exportBtn" type="button" title="导出当前画板为 PNG 图片">导出</button>
-      <button class="hbtn primary" id="panelBtn" type="button" title="函数与数列">函数 / 数列</button>
+      <button class="hbtn primary" id="panelBtn" type="button" title="函数、数列与圆锥曲线">函数 / 曲线</button>
     </div>
   </header>
 
@@ -52,11 +52,13 @@
       <button class="tbtn" data-tool="intersect" type="button">交点</button>
       <button class="tbtn" data-tool="perp" type="button">垂线</button>
       <button class="tbtn" data-tool="para" type="button">平行线</button>
+      <button class="tbtn" data-tool="conic" type="button">圆锥曲线</button>
+      <button class="tbtn" data-tool="locus" type="button">轨迹</button>
     </div>
 
     <aside id="panel" aria-label="函数与数列">
       <div class="phead">
-        <b>函数 / 数列</b>
+        <b>函数 / 数列 / 曲线</b>
         <button class="pclose" id="panelClose" type="button">✕</button>
       </div>
       <div class="pbody">
@@ -90,6 +92,10 @@
           <button class="chip" data-seq="a1=1, a2=1; a(n-1)+a(n-2)" type="button">aₙ=aₙ₋₁+aₙ₋₂</button>
         </div>
         <div class="flist" id="seqList"></div>
+
+        <div class="psec" style="margin-top:16px">圆锥曲线（焦点 + 准线 + 离心率 e）</div>
+        <div class="flist" id="conicList"></div>
+        <div class="note">先点焦点（点空白处会新建），再点一条直线或线段作为准线；e = 1 为抛物线，e &lt; 1 为椭圆，e &gt; 1 为双曲线。</div>
       </div>
     </aside>
   </div>

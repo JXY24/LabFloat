@@ -301,6 +301,160 @@
     var ct = Math.cos(t), st = Math.sin(t);
     return { x: g.c.x + g.a * ct * g.ux - g.b * st * g.uy, y: g.c.y + g.a * ct * g.uy + g.b * st * g.ux };
   }
+
+  /* ---------- conic: focus + directrix + eccentricity e ---------- */
+  function conicKindOf(e) {
+    if (Math.abs(e - 1) < 0.015) return 'parabola';
+    return e < 1 ? 'ellipse' : 'hyperbola';
+  }
+  function conicTypeName(e) {
+    var k = conicKindOf(e);
+    return k === 'parabola' ? '抛物线' : k === 'ellipse' ? '椭圆' : '双曲线';
+  }
+  function conicGeom(it) {
+    if (!it || it.kind !== 'conic') return null;
+    var F = ptOf(it.focus), line = getItem(it.dir);
+    if (!F || !line) return null;
+    var g = lineGeom(line);
+    if (!g) return null;
+    var dx = g.d.x, dy = g.d.y, L = Math.hypot(dx, dy);
+    if (L < 1e-9) return null;
+    var ux = dx / L, uy = dy / L;
+    var fx = F.x - g.a.x, fy = F.y - g.a.y;
+    var along = fx * ux + fy * uy;
+    var foot = { x: g.a.x + ux * along, y: g.a.y + uy * along };
+    var vx = F.x - foot.x, vy = F.y - foot.y, p = Math.hypot(vx, vy);
+    if (!(p > 1e-6) || !isFinite(p)) return null;
+    var nx = vx / p, ny = vy / p, tx = -ny, ty = nx;
+    var e = Number(it.e);
+    if (!isFinite(e)) e = 1;
+    e = clamp(e, 0.2, 3);
+    return { F: F, foot: foot, p: p, e: e, nx: nx, ny: ny, tx: tx, ty: ty, kind: conicKindOf(e) };
+  }
+  function conicLocal(g, x, y) {
+    return { x: g.foot.x + x * g.nx + y * g.tx, y: g.foot.y + x * g.ny + y * g.ty };
+  }
+  function conicVertexWorld(g) {
+    if (g.kind === 'parabola') return conicLocal(g, g.p / 2, 0);
+    return conicLocal(g, g.p / (1 - g.e * g.e), 0);
+  }
+  function conicBranches(it) {
+    var g = conicGeom(it); if (!g) return null;
+    var b = worldBounds();
+    var corners = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+    var ymax = 0;
+    for (var i = 0; i < 4; i++) {
+      var lx = corners[i].x - g.foot.x, ly = corners[i].y - g.foot.y;
+      var v = Math.abs(lx * g.tx + ly * g.ty);
+      if (v > ymax) ymax = v;
+    }
+    ymax = Math.max(ymax, g.p) + 2;
+    var branches = [];
+    if (g.kind === 'parabola') {
+      var arr = [], n = 132;
+      for (var k = 0; k <= n; k++) {
+        var y = -ymax + 2 * ymax * k / n;
+        arr.push(conicLocal(g, g.p / 2 + y * y / (2 * g.p), y));
+      }
+      branches.push(arr);
+    } else if (g.kind === 'ellipse') {
+      var c = g.p / (1 - g.e * g.e), a = g.p * g.e / (1 - g.e * g.e), bb = g.p * g.e / Math.sqrt(1 - g.e * g.e);
+      var arr2 = [];
+      for (var q = 0; q <= 240; q++) { var t = q / 240 * Math.PI * 2; arr2.push(conicLocal(g, c + a * Math.cos(t), bb * Math.sin(t))); }
+      branches.push(arr2);
+    } else {
+      var e2 = g.e * g.e;
+      var c2 = g.p / (1 - e2), a2 = g.p * g.e / (e2 - 1), b2 = g.p * g.e / Math.sqrt(e2 - 1);
+      var tm = Math.min(3.6, Math.asinh(Math.max(1, ymax / Math.max(1e-6, b2))));
+      for (var sgn = -1; sgn <= 1; sgn += 2) {
+        var arr3 = [];
+        for (var q2 = 0; q2 <= 96; q2++) {
+          var u = -tm + 2 * tm * q2 / 96;
+          arr3.push(conicLocal(g, c2 + sgn * a2 * Math.cosh(u), b2 * Math.sinh(u)));
+        }
+        branches.push(arr3);
+      }
+    }
+    return branches;
+  }
+
+  /* ---------- locus: dependent point traced while its driver moves ---------- */
+  function linspace(a, b, n) {
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(a + (b - a) * i / (n - 1));
+    return out;
+  }
+  function dependsOn(id, target, seen) {
+    if (id === target) return true;
+    var it = getItem(id);
+    if (!it) return false;
+    seen = seen || {};
+    if (seen[id]) return false;
+    seen[id] = true;
+    var refs = refsOf(it);
+    for (var i = 0; i < refs.length; i++) {
+      if (refs[i] && dependsOn(refs[i], target, seen)) return true;
+    }
+    return false;
+  }
+  function driverDomain(d) {
+    if (!d) return null;
+    if (d.dep === 'glider') {
+      var par = getItem(d.on);
+      if (!par) return null;
+      if (par.kind === 'segment') return { type: 't', vals: linspace(0, 1, 140) };
+      if (par.kind === 'circle' || par.kind === 'ellipse') return { type: 't', vals: linspace(0, Math.PI * 2, 220) };
+      if (par.kind === 'line') {
+        var g = lineGeom(par); if (!g) return null;
+        var d2 = g.d.x * g.d.x + g.d.y * g.d.y;
+        if (!(d2 > 1e-12)) return null;
+        var b = worldBounds();
+        var corners = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
+        var mn = Infinity, mx = -Infinity;
+        for (var i = 0; i < 4; i++) {
+          var tv = ((corners[i][0] - g.a.x) * g.d.x + (corners[i][1] - g.a.y) * g.d.y) / d2;
+          if (tv < mn) mn = tv; if (tv > mx) mx = tv;
+        }
+        return { type: 't', vals: linspace(mn, mx, 180) };
+      }
+      return null;
+    }
+    if (d.dep === 'curve') {
+      var b2 = worldBounds();
+      return { type: 'x', vals: linspace(b2.x0, b2.x1, 180) };
+    }
+    return null;
+  }
+  function sampleLocusFor(pointId, driverId) {
+    var out = [];
+    var d = getItem(driverId), q = getItem(pointId);
+    if (!d || !q) return out;
+    var dom = driverDomain(d);
+    if (!dom) return out;
+    var save = { x: d.x, y: d.y, t: d.t };
+    for (var i = 0; i < dom.vals.length; i++) {
+      if (dom.type === 't') d.t = dom.vals[i]; else d.x = dom.vals[i];
+      computeAll(); computeAll();
+      var qq = getItem(pointId);
+      if (qq && isFinite(qq.x) && isFinite(qq.y)) {
+        var last = out[out.length - 1];
+        if (!last || Math.abs(last.x - qq.x) > 1e-5 || Math.abs(last.y - qq.y) > 1e-5) {
+          out.push({ x: Math.round(qq.x * 1e4) / 1e4, y: Math.round(qq.y * 1e4) / 1e4 });
+        }
+      }
+    }
+    d.x = save.x; d.y = save.y;
+    if (save.t !== undefined) d.t = save.t;
+    computeAll();
+    return out;
+  }
+  function refreshLoci() {
+    var list = [];
+    for (var i = 0; i < scene.items.length; i++) if (scene.items[i].kind === 'locus') list.push(scene.items[i]);
+    for (var j = 0; j < list.length; j++) {
+      list[j].pts = sampleLocusFor(list[j].point, list[j].driver);
+    }
+  }
   function refsOf(it) {
     if (it.kind === 'point') {
       if (it.dep === 'glider') return [it.on];
@@ -314,6 +468,8 @@
     if (it.kind === 'circle') return it.p2 ? [it.p1, it.p2] : [it.p1];
     if (it.kind === 'ellipse') return [it.p1, it.p2, it.p3];
     if (it.kind === 'polygon') return it.pts.slice();
+    if (it.kind === 'locus') return [it.point, it.driver];
+    if (it.kind === 'conic') return [it.focus, it.dir];
     return [];
   }
   function lineCircle(g, c) {
@@ -503,6 +659,35 @@
       }
       return best;
     }
+    if (it.kind === 'locus') {
+      if (!it.pts || it.pts.length < 2) return Infinity;
+      var bestL = Infinity;
+      var prevL = toScreen(it.pts[0]);
+      for (var li = 1; li < it.pts.length; li++) {
+        var curL = toScreen(it.pts[li]);
+        var dl = distPointSeg(s, prevL, curL);
+        if (dl < bestL) bestL = dl;
+        prevL = curL;
+      }
+      return bestL;
+    }
+    if (it.kind === 'conic') {
+      var brs = conicBranches(it);
+      if (!brs) return Infinity;
+      var bestC = Infinity;
+      for (var bi = 0; bi < brs.length; bi++) {
+        var br = brs[bi];
+        if (br.length < 2) continue;
+        var prevC = toScreen(br[0]);
+        for (var ci = 1; ci < br.length; ci++) {
+          var curC = toScreen(br[ci]);
+          var dc = distPointSeg(s, prevC, curC);
+          if (dc < bestC) bestC = dc;
+          prevC = curC;
+        }
+      }
+      return bestC;
+    }
     if (it.kind === 'ink') {
       var b2 = Infinity;
       for (var k = 1; k < it.pts.length; k++) {
@@ -606,7 +791,7 @@
     }
     selection = null; pending.points = []; pending.objs = []; fx = null;
     computeAll();
-    renderFnList(); renderSeqList(); updateEmpty(); updateDelBtn(); updateHistBtns();
+    renderFnList(); renderSeqList(); renderConicList(); updateEmpty(); updateDelBtn(); updateHistBtns();
     schedule();
   }
   function undo() {
@@ -875,6 +1060,32 @@
       if (fx && fx.id === it.id) continue;
       var sel = selection === it.id;
       var color = it.color || ACCENT;
+      if (it.kind === 'locus') {
+        if (!it.pts || it.pts.length < 2) continue;
+        ctx.beginPath();
+        var ls0 = toScreen(it.pts[0]);
+        ctx.moveTo(ls0.x, ls0.y);
+        for (var lk = 1; lk < it.pts.length; lk++) { var lsp = toScreen(it.pts[lk]); ctx.lineTo(lsp.x, lsp.y); }
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        if (sel) { ctx.strokeStyle = rgba(color, 0.2); ctx.lineWidth = 10; ctx.stroke(); }
+        ctx.strokeStyle = rgba(color, 0.86); ctx.lineWidth = sel ? 3.2 : 2.4; ctx.stroke();
+        continue;
+      }
+      if (it.kind === 'conic') {
+        var conicBrs = conicBranches(it);
+        if (!conicBrs) continue;
+        for (var cb = 0; cb < conicBrs.length; cb++) {
+          var cbr = conicBrs[cb];
+          if (cbr.length < 2) continue;
+          ctx.beginPath();
+          var cs0 = toScreen(cbr[0]); ctx.moveTo(cs0.x, cs0.y);
+          for (var ck = 1; ck < cbr.length; ck++) { var csp = toScreen(cbr[ck]); ctx.lineTo(csp.x, csp.y); }
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          if (sel) { ctx.strokeStyle = rgba(color, 0.2); ctx.lineWidth = 10; ctx.stroke(); }
+          ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.stroke();
+        }
+        continue;
+      }
       if (it.kind === 'circle') {
         var cg = circleGeom(it); if (!cg) continue;
         traceCircle(cg);
@@ -953,6 +1164,10 @@
       var eg = ellipseGeom(it);
       return eg ? 'a = ' + fnum(eg.a) + ', b = ' + fnum(eg.b) : '';
     }
+    if (it.kind === 'conic') {
+      var cgx = conicGeom(it);
+      return cgx ? conicTypeName(cgx.e) + ' · e = ' + fnum(cgx.e) : '';
+    }
     if (it.kind === 'polygon') {
       var n = it.pts.length;
       if (n < 3) return '';
@@ -983,6 +1198,11 @@
       var esc = toScreen(eg.c);
       var eTop = eg.c.y + Math.hypot(eg.a * eg.uy, eg.b * eg.ux);
       return { x: esc.x, y: toScreenY(eTop) - 12 };
+    }
+    if (it.kind === 'conic') {
+      var cgy = conicGeom(it); if (!cgy) return null;
+      var cw = conicVertexWorld(cgy), cws = toScreen(cw);
+      return { x: cws.x, y: cws.y - 16 };
     }
     if (it.kind === 'polygon') {
       var sx = 0, sy = 0, n = 0;
@@ -1520,7 +1740,9 @@
   function updateDelBtn() { $('#delBtn').disabled = !selection; }
   function afterChange() {
     computeAll();
+    refreshLoci();
     updateEmpty(); updateDelBtn(); updateHistBtns();
+    renderConicList();
     persist();
     schedule();
   }
@@ -1584,7 +1806,9 @@
     midpoint: '点一条线段，或依次点两个点',
     intersect: '依次点两个对象（线、线段或圆）',
     perp: '先点一条线，再点一个点',
-    para: '先点一条线，再点一个点'
+    para: '先点一条线，再点一个点',
+    conic: '先点焦点（空白处会新建点），再点一条直线或线段作为准线',
+    locus: '先点轨迹上的动点，再点驱动它的可滑动点'
   };
   function setTool(t) {
     tool = t; pending.points = []; pending.objs = [];
@@ -1596,8 +1820,12 @@
   }
   function updateHint() {
     var h = HINTS[tool] || '';
-    if (pending.points.length) h += ' · 已选 ' + pending.points.length + ' 个点';
-    if (pending.objs.length) h += ' · 已选 1 个对象';
+    if (tool === 'conic' && pending.objs.length) h = '已选焦点 · 再点一条直线或线段作为准线';
+    else if (tool === 'locus' && pending.points.length) h = '已选轨迹点 · 再点驱动它的可滑动点';
+    else {
+      if (pending.points.length) h += ' · 已选 ' + pending.points.length + ' 个点';
+      if (pending.objs.length) h += ' · 已选 1 个对象';
+    }
     var elh = $('#hint');
     if (elh.textContent !== h) elh.textContent = h;
   }
@@ -1716,6 +1944,57 @@
       afterChange();
       return;
     }
+    if (tool === 'conic') {
+      if (!pending.objs.length) {
+        var fpt = hitPoint(s, 22);
+        pushHistory();
+        if (fpt) pending.objs.push(fpt.id);
+        else {
+          var fpNew = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+          pending.objs.push(fpNew.id);
+          afterChange();
+        }
+        updateHint(); schedule();
+        toast('已选焦点 · 再点一条直线或线段作为准线', 1500);
+        return;
+      }
+      var focusId = pending.objs[0];
+      var dirHit = hitKind(s, 16, ['line', 'segment']);
+      if (!dirHit) { toast('请点一条直线或线段作为准线', 1500); return; }
+      pending.objs = [];
+      addItem({ kind: 'conic', focus: focusId, dir: dirHit.id, e: 1, color: ACCENT });
+      afterChange();
+      toast('已创建圆锥曲线（e = 1 抛物线）；在右侧面板拖动 e 可变为椭圆 / 双曲线', 2500);
+      return;
+    }
+    if (tool === 'locus') {
+      var lp = hitPoint(s, 22);
+      if (!lp) { toast('请点轨迹上的动点（由其他点或对象派生的点）', 1600); return; }
+      if (!pending.points.length) {
+        pending.points = [lp.id];
+        updateHint(); schedule();
+        toast('已选动点 · 再点驱动它的可滑动点', 1600);
+        return;
+      }
+      var qid = pending.points[0];
+      pending.points = [];
+      if (qid === lp.id) { updateHint(); schedule(); return; }
+      if (!driverDomain(lp)) {
+        toast('驱动点需是对象上的点、曲线上的点或直线上的点', 1900);
+        updateHint(); schedule();
+        return;
+      }
+      if (!dependsOn(qid, lp.id)) {
+        toast('所选动点并不依赖这个驱动点，无法生成轨迹', 1900);
+        updateHint(); schedule();
+        return;
+      }
+      pushHistory();
+      addItem({ kind: 'locus', point: qid, driver: lp.id, color: ACCENT, pts: [] });
+      afterChange();
+      toast('已生成轨迹：拖动驱动点即可看到动点经过的路径', 1700);
+      return;
+    }
   }
 
   /* ============================== panel & lists ============================== */
@@ -1733,7 +2012,7 @@
       if (owner && owner.kind === 'seq') updateSeqMeta(owner);
       computeAll(); schedule();
     });
-    inp.addEventListener('change', function () { busy = false; persist(); });
+    inp.addEventListener('change', function () { busy = false; refreshLoci(); persist(); });
     row.appendChild(inp); row.appendChild(val);
     return row;
   }
@@ -1816,6 +2095,53 @@
     var box = $('#seqList'); box.textContent = '';
     if (!scene.seqs.length) { box.appendChild(el('div', 'emptyList', '还没有数列，输入后点“添加”')); return; }
     for (var i = 0; i < scene.seqs.length; i++) { scene.seqs[i].kind = 'seq'; box.appendChild(itemCard(scene.seqs[i])); }
+  }
+  function renderConicList() {
+    var box = $('#conicList'); if (!box) return;
+    box.textContent = '';
+    var list = [];
+    for (var i = 0; i < scene.items.length; i++) if (scene.items[i].kind === 'conic') list.push(scene.items[i]);
+    if (!list.length) { box.appendChild(el('div', 'emptyList', '还没有圆锥曲线：用下方「圆锥曲线」工具先点焦点、再点准线')); return; }
+    list.forEach(function (f) {
+      var card = el('div', 'fcard coniccard');
+      var row = el('div', 'frow');
+      var dot = el('span', 'dot'); dot.style.background = f.color || ACCENT;
+      row.appendChild(dot);
+      row.appendChild(el('span', 'fexpr', '焦点 + 准线'));
+      var chip = el('span', 'typechip', conicTypeName(Number(f.e) || 1));
+      row.appendChild(chip);
+      var del = el('button', null, '✕'); del.type = 'button'; del.title = '删除圆锥曲线';
+      del.addEventListener('click', function () {
+        pushHistory();
+        scene.items = scene.items.filter(function (it) { return it !== f; });
+        rebuildMap();
+        if (selection === f.id) selection = null;
+        afterChange();
+      });
+      row.appendChild(del);
+      card.appendChild(row);
+      var prow = el('div', 'prow');
+      prow.appendChild(el('label', null, 'e'));
+      var inp = document.createElement('input');
+      inp.type = 'range'; inp.min = '0.3'; inp.max = '2.2'; inp.step = '0.05'; inp.value = String(Number(f.e) || 1);
+      var val = el('b', null, (Number(f.e) || 1).toFixed(2));
+      var busy = false;
+      inp.addEventListener('pointerdown', function () { if (!busy) { pushHistory(); busy = true; } });
+      inp.addEventListener('keydown', function () { if (!busy) { pushHistory(); busy = true; } });
+      inp.addEventListener('input', function () {
+        var v = parseFloat(inp.value);
+        if (!isFinite(v)) return;
+        f.e = v;
+        val.textContent = v.toFixed(2);
+        chip.textContent = conicTypeName(v);
+        refreshLoci();
+        schedule();
+      });
+      inp.addEventListener('change', function () { busy = false; persist(); });
+      prow.appendChild(inp); prow.appendChild(val);
+      card.appendChild(prow);
+      box.appendChild(card);
+    });
   }
   function addFunction(expr) {
     var c;
@@ -2024,6 +2350,7 @@
     if (drag && drag.pointerId === e.pointerId) {
       var d = drag; drag = null;
       if (!d.moved) { selection = d.id; updateDelBtn(); }
+      else refreshLoci();
       persist(); schedule();
       return;
     }
@@ -2122,8 +2449,8 @@
     sizeCanvas();
     setTool('move');
     var had = loadSaved();
-    if (!had) { updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
-    else { renderFnList(); renderSeqList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
+    if (!had) { renderConicList(); updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
+    else { renderFnList(); renderSeqList(); renderConicList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
   }
   init();
 
@@ -2139,7 +2466,9 @@
         selection: selection,
         tool: tool,
         measures: showMeasures,
-        curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; })
+        curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; }),
+        conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
+        loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; })
       };
     },
     addFunction: addFunction,
