@@ -2807,6 +2807,392 @@
     }
   }
 
+  /* ============================== function template builder (keypad) ============================== */
+  function fbNum(v) {
+    if (!isFinite(v)) v = 0;
+    var r = Math.round(v * 1e6) / 1e6;
+    return String(r === 0 ? 0 : r);
+  }
+  function fbAdd(expr, v) {
+    v = Math.round(v * 1e6) / 1e6;
+    if (v === 0) return expr;
+    return expr + (v > 0 ? ' + ' + fbNum(v) : ' - ' + fbNum(-v));
+  }
+  function fbCoef(v, body) {
+    v = Math.round(v * 1e6) / 1e6;
+    if (v === 1) return body;
+    if (v === -1) return '-' + body;
+    return fbNum(v) + body;
+  }
+  function fbAddCoef(expr, v, body) {
+    v = Math.round(v * 1e6) / 1e6;
+    if (v === 0) return expr;
+    return expr + (v > 0 ? ' + ' : ' - ') + fbCoef(Math.abs(v), body);
+  }
+  function fbShift(h) {
+    h = Math.round(h * 1e6) / 1e6;
+    if (h === 0) return 'x';
+    return h > 0 ? 'x - ' + fbNum(h) : 'x + ' + fbNum(-h);
+  }
+  var FN_TEMPLATES = [
+    {
+      id: 'linear', name: '一次函数', form: 'y = kx + b',
+      defaults: { k: 2, b: 1 },
+      parts: ['y = ', { s: 'k', sign: 'coef', label: 'k' }, 'x', { s: 'b', sign: 'plus', label: 'b' }],
+      build: function (v) { return fbAdd(fbCoef(v.k, 'x'), v.b); },
+      check: function (v) { return v.k === 0 ? '一次函数要求 k ≠ 0' : null; }
+    },
+    {
+      id: 'quadv', name: '二次函数（顶点式）', form: 'y = a(x−h)² + k',
+      defaults: { a: 1, h: 1, k: -2 },
+      parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '(x', { s: 'h', sign: 'minus', label: 'h' }, ')²', { s: 'k', sign: 'plus', label: 'k' }],
+      build: function (v) { return fbAdd(fbCoef(v.a, '(' + fbShift(v.h) + ')^2'), v.k); },
+      check: function (v) { return v.a === 0 ? '二次函数要求 a ≠ 0' : null; }
+    },
+    {
+      id: 'quadg', name: '二次函数（一般式）', form: 'y = ax² + bx + c',
+      defaults: { a: 1, b: -2, c: -3 },
+      parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, 'x²', { s: 'b', sign: 'plus', label: 'b' }, 'x', { s: 'c', sign: 'plus', label: 'c' }],
+      build: function (v) { return fbAdd(fbAddCoef(fbCoef(v.a, 'x^2'), v.b, 'x'), v.c); },
+      check: function (v) { return v.a === 0 ? '二次函数要求 a ≠ 0' : null; }
+    },
+    {
+      id: 'inverse', name: '反比例函数', form: 'y = k / x',
+      defaults: { k: 2 },
+      parts: ['y = ', { s: 'k', sign: 'coef', label: 'k' }, ' / x'],
+      build: function (v) {
+        var k = Math.round(v.k * 1e6) / 1e6;
+        if (k === 1) return '1/x';
+        if (k === -1) return '-1/x';
+        return fbNum(k) + '/x';
+      },
+      check: function (v) { return v.k === 0 ? '反比例函数要求 k ≠ 0' : null; }
+    },
+    {
+      id: 'power', name: '幂函数', form: 'y = x^a',
+      defaults: { a: 3 },
+      parts: ['y = x', { s: 'a', sign: 'coef', label: '指数 a', cls: 'sup' }],
+      build: function (v) { return 'x^(' + fbNum(v.a) + ')'; },
+      check: function (v) { return v.a === 0 ? '幂函数要求指数 a ≠ 0' : null; }
+    },
+    {
+      id: 'exp', name: '指数函数', form: 'y = aˣ',
+      defaults: { a: 2 },
+      parts: ['y = ', { s: 'a', sign: 'coef', label: '底数 a' }, { sup: 'x' }],
+      build: function (v) { return fbNum(v.a) + '^x'; },
+      check: function (v) {
+        if (v.a <= 0) return '指数函数要求底数 a > 0';
+        if (v.a === 1) return '指数函数要求底数 a ≠ 1';
+        return null;
+      }
+    },
+    {
+      id: 'log', name: '对数函数', form: 'y = logₐ x',
+      defaults: { a: 2 },
+      parts: ['y = log', { s: 'a', sign: 'coef', label: '底数 a', cls: 'sub' }, ' x'],
+      build: function (v) { return 'log(x, ' + fbNum(v.a) + ')'; },
+      check: function (v) {
+        if (v.a <= 0) return '对数函数要求底数 a > 0';
+        if (v.a === 1) return '对数函数要求底数 a ≠ 1';
+        return null;
+      }
+    },
+    {
+      id: 'sine', name: '正弦型函数', form: 'y = A sin(ωx + φπ)',
+      defaults: { A: 2, w: 1, p: 0 },
+      parts: ['y = ', { s: 'A', sign: 'coef', label: '振幅 A' }, ' sin(', { s: 'w', sign: 'coef', label: 'ω' }, 'x', { s: 'p', sign: 'plus', label: 'φ（×π）' }, 'π)'],
+      build: function (v) { var inner = fbAddCoef(fbCoef(v.w, 'x'), v.p, 'pi'); return fbCoef(v.A, 'sin(' + inner + ')'); },
+      check: function (v) {
+        if (v.A === 0) return '正弦型函数要求 A ≠ 0';
+        if (v.w === 0) return '正弦型函数要求 ω ≠ 0';
+        return null;
+      },
+      note: 'φ 以 π 为单位：填 0.5 表示 π/2，填 −1 表示 −π'
+    },
+    {
+      id: 'cosine', name: '余弦型函数', form: 'y = A cos(ωx + φπ)',
+      defaults: { A: 1, w: 2, p: 0 },
+      parts: ['y = ', { s: 'A', sign: 'coef', label: '振幅 A' }, ' cos(', { s: 'w', sign: 'coef', label: 'ω' }, 'x', { s: 'p', sign: 'plus', label: 'φ（×π）' }, 'π)'],
+      build: function (v) { var inner = fbAddCoef(fbCoef(v.w, 'x'), v.p, 'pi'); return fbCoef(v.A, 'cos(' + inner + ')'); },
+      check: function (v) {
+        if (v.A === 0) return '余弦型函数要求 A ≠ 0';
+        if (v.w === 0) return '余弦型函数要求 ω ≠ 0';
+        return null;
+      },
+      note: 'φ 以 π 为单位：填 0.5 表示 π/2，填 −1 表示 −π'
+    },
+    {
+      id: 'abs', name: '绝对值函数', form: 'y = a|x − h| + k',
+      defaults: { a: 1, h: 0, k: 0 },
+      parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '|x', { s: 'h', sign: 'minus', label: 'h' }, '|', { s: 'k', sign: 'plus', label: 'k' }],
+      build: function (v) { return fbAdd(fbCoef(v.a, 'abs(' + fbShift(v.h) + ')'), v.k); },
+      check: function (v) { return v.a === 0 ? '绝对值函数要求 a ≠ 0' : null; }
+    },
+    {
+      id: 'sqrt', name: '根式函数', form: 'y = a√(x − h) + k',
+      defaults: { a: 1, h: 0, k: 0 },
+      parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '√(x', { s: 'h', sign: 'minus', label: 'h' }, ')', { s: 'k', sign: 'plus', label: 'k' }],
+      build: function (v) { return fbAdd(fbCoef(v.a, 'sqrt(' + fbShift(v.h) + ')'), v.k); },
+      check: function (v) { return v.a === 0 ? '根式函数要求 a ≠ 0' : null; }
+    },
+    {
+      id: 'tan', name: '正切函数', form: 'y = tan(x)',
+      defaults: {},
+      parts: ['y = tan(x)'],
+      build: function () { return 'tan(x)'; },
+      check: function () { return null; },
+      note: '此模板没有可调参数，直接点「生成函数」'
+    }
+  ];
+  var fnBuild = null;
+  var FN_BUILD_HINT = '点公式中的数值选中参数，用九宫格输入；± 切换正负';
+  function fnTplById(id) {
+    for (var i = 0; i < FN_TEMPLATES.length; i++) if (FN_TEMPLATES[i].id === id) return FN_TEMPLATES[i];
+    return null;
+  }
+  function fnTplKeys(tpl) {
+    var keys = [], seen = {};
+    tpl.parts.forEach(function (p) {
+      if (!p || typeof p !== 'object' || !p.s || seen[p.s]) return;
+      seen[p.s] = true;
+      keys.push({ key: p.s, label: p.label || p.s });
+    });
+    return keys;
+  }
+  function fnDraftValues() {
+    var vals = {};
+    if (!fnBuild) return vals;
+    fnBuild.keys.forEach(function (k) {
+      var d = fnBuild.draft[k.key] || { mag: '0', neg: false };
+      var n = parseFloat(d.mag === '' ? '0' : d.mag);
+      if (!isFinite(n)) n = 0;
+      if (d.neg && n !== 0) n = -n;
+      vals[k.key] = n;
+    });
+    return vals;
+  }
+  function fnSlotMeta(key) {
+    if (!fnBuild) return null;
+    for (var i = 0; i < fnBuild.keys.length; i++) if (fnBuild.keys[i].key === key) return fnBuild.keys[i];
+    return null;
+  }
+  function setFnNote(text, isErr) {
+    var n = $('#fbNote'); if (!n) return;
+    n.textContent = text || '';
+    n.classList.toggle('err', !!isErr);
+  }
+  function renderFnFormula() {
+    var box = $('#fbFormula'); if (!box || !fnBuild || !fnBuild.tpl) return;
+    box.textContent = '';
+    var draft = fnBuild.draft;
+    fnBuild.tpl.parts.forEach(function (part) {
+      if (typeof part === 'string') { box.appendChild(el('span', 'fb-lit', part)); return; }
+      if (!part || typeof part !== 'object') return;
+      if (part.sup != null) { box.appendChild(el('span', 'fb-sup', String(part.sup))); return; }
+      if (!part.s) return;
+      var d = draft[part.s]; if (!d) return;
+      var mag = d.mag === '' ? '0' : d.mag;
+      var num = parseFloat(mag); if (!isFinite(num)) num = 0;
+      var negEff = d.neg && num !== 0;
+      var mode = part.sign || 'coef';
+      if (mode === 'plus') box.appendChild(el('span', 'fb-sign', negEff ? '−' : '+'));
+      else if (mode === 'minus') box.appendChild(el('span', 'fb-sign', negEff ? '+' : '−'));
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fb-slot' + (part.cls ? ' ' + part.cls : '') + (fnBuild.active === part.s ? ' active' : '');
+      b.dataset.slot = part.s;
+      b.title = '点此参数后用九宫格输入数字';
+      b.textContent = (mode === 'plus' || mode === 'minus') ? mag : ((negEff ? '−' : '') + mag);
+      b.addEventListener('click', function () { activateFnSlot(part.s); });
+      box.appendChild(b);
+    });
+  }
+  function renderFnLcd() {
+    var lcd = $('#fbLcd'), pad = $('#fbPad'); if (!lcd || !pad || !fnBuild) return;
+    var d = fnBuild.active ? fnBuild.draft[fnBuild.active] : null;
+    if (!d) { lcd.hidden = true; pad.hidden = true; return; }
+    lcd.hidden = false; pad.hidden = false;
+    var meta = fnSlotMeta(fnBuild.active) || { label: fnBuild.active };
+    var mag = d.mag === '' ? '0' : d.mag;
+    var num = parseFloat(mag); if (!isFinite(num)) num = 0;
+    $('#fbLcdLabel').textContent = meta.label + ' =';
+    $('#fbLcdVal').textContent = (d.neg && num !== 0 ? '−' : '') + mag;
+  }
+  function renderFnBuilder() {
+    if (!fnBuild) return;
+    var list = $('#fbTemplates'), edit = $('#fbEdit'), gen = $('#fbGenerate');
+    if (!list || !edit) return;
+    var tpl = fnBuild.tpl;
+    if (fnBuild.view === 'list' || !tpl) {
+      list.hidden = false; edit.hidden = true; gen.hidden = true;
+      $('#fbSub').textContent = '选择模板 → 点公式中的数值 → 九宫格填数';
+      return;
+    }
+    list.hidden = true; edit.hidden = false; gen.hidden = false;
+    $('#fbSub').textContent = tpl.name + ' · ' + tpl.form;
+    renderFnFormula();
+    renderFnLcd();
+    setFnNote(tpl.note || FN_BUILD_HINT, false);
+  }
+  function activateFnSlot(key) {
+    if (!fnBuild || !fnBuild.draft[key]) return;
+    fnBuild.active = key;
+    fnBuild.draft[key].fresh = true;
+    renderFnFormula(); renderFnLcd();
+    setFnNote((fnBuild.tpl && fnBuild.tpl.note) || FN_BUILD_HINT, false);
+  }
+  function fnEditChanged() {
+    renderFnFormula(); renderFnLcd();
+    setFnNote((fnBuild.tpl && fnBuild.tpl.note) || FN_BUILD_HINT, false);
+  }
+  function fnInputChar(ch) {
+    if (!fnBuild || !fnBuild.active) return;
+    var d = fnBuild.draft[fnBuild.active]; if (!d) return;
+    if (ch === '.') {
+      if (d.mag.indexOf('.') >= 0) return;
+      if (d.fresh) { d.mag = '0.'; d.fresh = false; }
+      else if (d.mag === '') d.mag = '0.';
+      else if (d.mag.length < 8) d.mag += '.';
+    } else {
+      if (d.fresh) { d.mag = ch; d.fresh = false; }
+      else if (d.mag === '' || d.mag === '0') d.mag = ch;
+      else if (d.mag.length < 8) d.mag += ch;
+    }
+    fnEditChanged();
+  }
+  function fnToggleSign() {
+    if (!fnBuild || !fnBuild.active) return;
+    var d = fnBuild.draft[fnBuild.active]; if (!d) return;
+    d.neg = !d.neg;
+    fnEditChanged();
+  }
+  function fnBackspace() {
+    if (!fnBuild || !fnBuild.active) return;
+    var d = fnBuild.draft[fnBuild.active]; if (!d) return;
+    if (d.fresh) { d.mag = ''; d.neg = false; d.fresh = false; }
+    else { d.mag = d.mag.slice(0, -1); if (d.mag === '') d.neg = false; }
+    fnEditChanged();
+  }
+  function fnClearSlot() {
+    if (!fnBuild || !fnBuild.active) return;
+    var d = fnBuild.draft[fnBuild.active]; if (!d) return;
+    d.mag = ''; d.neg = false; d.fresh = false;
+    fnEditChanged();
+  }
+  function cycleFnSlot(dir) {
+    if (!fnBuild || !fnBuild.keys.length) return;
+    var idx = 0;
+    for (var i = 0; i < fnBuild.keys.length; i++) if (fnBuild.keys[i].key === fnBuild.active) idx = i;
+    var next = (idx + (dir || 1) + fnBuild.keys.length) % fnBuild.keys.length;
+    activateFnSlot(fnBuild.keys[next].key);
+  }
+  function openFnBuilder() {
+    if (textEdit) cancelTextEditor();
+    closeToolMenu(); closeSceneMenu();
+    fnBuild = { tpl: null, draft: {}, keys: [], active: null, view: 'list' };
+    var modal = $('#fnBuilder'); if (!modal) return;
+    modal.hidden = false;
+    document.body.classList.add('fn-open');
+    renderFnBuilder();
+  }
+  function closeFnBuilder() {
+    fnBuild = null;
+    var modal = $('#fnBuilder'); if (modal) modal.hidden = true;
+    document.body.classList.remove('fn-open');
+  }
+  function showFnTemplateList() {
+    if (!fnBuild) return;
+    fnBuild.tpl = null; fnBuild.draft = {}; fnBuild.keys = []; fnBuild.active = null; fnBuild.view = 'list';
+    renderFnBuilder();
+  }
+  function pickFnTemplate(id) {
+    var tpl = fnTplById(id); if (!tpl || !fnBuild) return;
+    var draft = {};
+    fnBuild.keys = fnTplKeys(tpl);
+    fnBuild.keys.forEach(function (k) {
+      var n = tpl.defaults && tpl.defaults[k.key] != null ? Number(tpl.defaults[k.key]) : 0;
+      draft[k.key] = { mag: String(Math.abs(n)), neg: n < 0, fresh: true };
+    });
+    fnBuild.tpl = tpl; fnBuild.draft = draft;
+    fnBuild.active = fnBuild.keys.length ? fnBuild.keys[0].key : null;
+    fnBuild.view = 'edit';
+    renderFnBuilder();
+  }
+  function fnGenerate() {
+    if (!fnBuild || fnBuild.view !== 'edit' || !fnBuild.tpl) return;
+    var tpl = fnBuild.tpl, vals = fnDraftValues();
+    var err = tpl.check ? tpl.check(vals) : null;
+    if (err) { setFnNote(err, true); return; }
+    var expr = tpl.build(vals);
+    try { compileExpr(expr, 'x'); } catch (e) { setFnNote('表达式有误：' + e.message, true); return; }
+    var f = addFunction(expr);
+    if (!f) { setFnNote('生成失败，请检查参数', true); return; }
+    closeFnBuilder();
+    toast('已添加 y = ' + f.expr, 1600);
+  }
+  function handleFnBuilderKey(e) {
+    if (!fnBuild) return false;
+    if (e.key === 'Escape') { closeFnBuilder(); return true; }
+    if (fnBuild.view !== 'edit') return true;
+    var k = e.key;
+    if (/^[0-9]$/.test(k)) { fnInputChar(k); return true; }
+    if (k === '.') { fnInputChar('.'); return true; }
+    if (k === '-' || k === '_') { fnToggleSign(); return true; }
+    if (k === 'Backspace') { fnBackspace(); return true; }
+    if (k === 'Delete') { fnClearSlot(); return true; }
+    if (k === 'Enter') { fnGenerate(); return true; }
+    if (k === 'ArrowRight' || k === 'Tab') { cycleFnSlot(e.shiftKey ? -1 : 1); return true; }
+    if (k === 'ArrowLeft') { cycleFnSlot(-1); return true; }
+    return true;
+  }
+  function buildFnBuilderUI() {
+    var list = $('#fbTemplates');
+    if (list) {
+      list.textContent = '';
+      FN_TEMPLATES.forEach(function (tpl) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'fb-tpl'; b.dataset.tpl = tpl.id;
+        b.appendChild(el('b', null, tpl.name));
+        b.appendChild(el('span', null, tpl.form));
+        b.addEventListener('click', function () { pickFnTemplate(tpl.id); });
+        list.appendChild(b);
+      });
+    }
+    var pad = $('#fbPad');
+    if (pad) {
+      pad.textContent = '';
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach(function (ch) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.dataset.d = ch; b.textContent = ch;
+        pad.appendChild(b);
+      });
+      var sign = document.createElement('button');
+      sign.type = 'button'; sign.dataset.act = 'sign'; sign.textContent = '±'; sign.title = '切换正负';
+      pad.appendChild(sign);
+      var zero = document.createElement('button');
+      zero.type = 'button'; zero.dataset.d = '0'; zero.textContent = '0';
+      pad.appendChild(zero);
+      var dot = document.createElement('button');
+      dot.type = 'button'; dot.dataset.d = '.'; dot.textContent = '.';
+      pad.appendChild(dot);
+      pad.addEventListener('click', function (ev) {
+        var t = ev.target;
+        while (t && t !== pad && t.tagName !== 'BUTTON') t = t.parentNode;
+        if (!t || t === pad) return;
+        if (t.dataset.d != null) fnInputChar(t.dataset.d);
+        else if (t.dataset.act === 'sign') fnToggleSign();
+      });
+    }
+    var bs = $('#fbBackspace'); if (bs) bs.addEventListener('click', fnBackspace);
+    var clr = $('#fbClearVal'); if (clr) clr.addEventListener('click', fnClearSlot);
+    var gen = $('#fbGenerate'); if (gen) gen.addEventListener('click', fnGenerate);
+    var cancel = $('#fbCancel'); if (cancel) cancel.addEventListener('click', closeFnBuilder);
+    var close = $('#fbClose'); if (close) close.addEventListener('click', closeFnBuilder);
+    var back = $('#fbBack'); if (back) back.addEventListener('click', showFnTemplateList);
+    var modal = $('#fnBuilder');
+    if (modal) modal.addEventListener('click', function (ev) { if (ev.target === modal) closeFnBuilder(); });
+  }
+
   /* ============================== panel & lists ============================== */
   function paramRow(p, owner) {
     var row = el('div', 'prow');
@@ -3560,6 +3946,9 @@
       pdel.addEventListener('click', function () { deleteSelected(); });
       pal.appendChild(pdel);
     }
+    var fnTplBtn = $('#fnTemplateBtn');
+    if (fnTplBtn) fnTplBtn.addEventListener('click', openFnBuilder);
+    buildFnBuilderUI();
     $('#fnAdd').addEventListener('click', function () {
       var inp = $('#fnInput'); var v = inp.value.trim();
       if (!v) { toast('请输入函数表达式，如 x^2 - 2x - 3', 1500); return; }
@@ -3578,6 +3967,7 @@
     for (var b = 0; b < sc.length; b++) sc[b].addEventListener('click', function () { $('#seqInput').value = this.dataset.seq; $('#seqInput').focus(); });
 
     window.addEventListener('keydown', function (e) {
+      if (fnBuild) { if (handleFnBuilderKey(e)) e.preventDefault(); return; }
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       var key = (e.key || '').toLowerCase();
@@ -3639,12 +4029,20 @@
         conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
         loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),
         xforms: scene.items.filter(function (i) { return i.kind === 'xform'; }).map(function (i) { return { id: i.id, mode: i.mode, angle: i.angle, k: i.k, a: i.a, b: i.b, line: i.line, center: i.center }; }),
-        three: mode3d ? { shape: three.shape, yaw: three.yaw, pitch: three.pitch, zoom: three.zoom, auto: three.auto } : null
+        three: mode3d ? { shape: three.shape, yaw: three.yaw, pitch: three.pitch, zoom: three.zoom, auto: three.auto } : null,
+        fnBuilder: fnBuild ? {
+          view: fnBuild.view,
+          template: fnBuild.tpl ? fnBuild.tpl.id : null,
+          active: fnBuild.active,
+          values: fnBuild.view === 'edit' ? fnDraftValues() : null,
+          expr: fnBuild.view === 'edit' && fnBuild.tpl ? fnBuild.tpl.build(fnDraftValues()) : null
+        } : null
       };
     },
     set3D: function (on) { if (on) enter3D(); else exit3D(); },
     addFunction: addFunction,
     addSequence: addSequence,
+    openFnTemplates: openFnBuilder,
     setTool: setTool,
     setMeasure: function (on) { showMeasures = !!on; var b = $('#measureBtn'); if (b) b.classList.toggle('on', showMeasures); schedule(); },
     exportDataUrl: function () { return cv.toDataURL('image/png'); },
