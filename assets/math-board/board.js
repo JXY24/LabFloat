@@ -3088,6 +3088,7 @@
   }
   function openFnBuilder() {
     if (textEdit) cancelTextEditor();
+    if (hwOpen) closeHwPad();
     closeToolMenu(); closeSceneMenu();
     fnBuild = { tpl: null, draft: {}, keys: [], active: null, view: 'list' };
     var modal = $('#fnBuilder'); if (!modal) return;
@@ -3191,6 +3192,401 @@
     var back = $('#fbBack'); if (back) back.addEventListener('click', showFnTemplateList);
     var modal = $('#fnBuilder');
     if (modal) modal.addEventListener('click', function (ev) { if (ev.target === modal) closeFnBuilder(); });
+  }
+
+  /* ============================== handwriting pad (ink -> LaTeX -> expression) ============================== */
+  var LATEX_WORDS = { sin: '\\sin', cos: '\\cos', tan: '\\tan', log: '\\log', ln: '\\ln', exp: '\\exp', sqrt: '\\sqrt', abs: '\\abs', pi: '\\pi' };
+  function latexTokens(src) {
+    var s = String(src == null ? '' : src).trim();
+    s = s.replace(/\$\$?/g, ' ').replace(/\\left\b/g, ' ').replace(/\\right\b/g, ' ');
+    var out = [], m;
+    var re = /\\[A-Za-z]+|\\[{}|,;!]|[0-9]+(?:\.[0-9]+)?|\.[0-9]+|[A-Za-z]|[{}^_()\[\]|+\-*/=,.]/g;
+    while ((m = re.exec(s))) out.push(m[0]);
+    return out;
+  }
+  function mergeLatexWords(tokens) {
+    var out = [], i = 0;
+    while (i < tokens.length) {
+      if (/^[a-z]$/.test(tokens[i])) {
+        var j = i, run = '';
+        while (j < tokens.length && /^[a-z]$/.test(tokens[j])) { run += tokens[j]; j++; }
+        if (run.length > 1) {
+          var k = i;
+          while (k < j) {
+            var matched = null;
+            for (var len = Math.min(5, j - k); len >= 2; len--) {
+              var sub = '';
+              for (var q = 0; q < len; q++) sub += tokens[k + q];
+              if (LATEX_WORDS[sub]) { matched = { cmd: LATEX_WORDS[sub], len: len }; break; }
+            }
+            if (matched) { out.push(matched.cmd); k += matched.len; }
+            else { out.push(tokens[k]); k++; }
+          }
+          i = j;
+          continue;
+        }
+      }
+      out.push(tokens[i]); i++;
+    }
+    return out;
+  }
+  function latexToExpr(latex) {
+    try {
+      var tokens = mergeLatexWords(latexTokens(latex));
+      if (!tokens.length) return { ok: false, error: '没有识别到内容' };
+      var eqIdx = tokens.indexOf('=');
+      if (eqIdx >= 0) {
+        var lhs = tokens.slice(0, eqIdx).join('').replace(/\s+/g, '');
+        if (!/^(y|Y|[fFgGhH]\([a-zA-Z]\))$/.test(lhs)) return { ok: false, error: '只支持 y = f(x) 形式的函数' };
+        tokens = tokens.slice(eqIdx + 1);
+      }
+      if (tokens.indexOf('=') >= 0) return { ok: false, error: '只支持 y = f(x) 形式的函数' };
+      var pos = 0;
+      function peek() { return tokens[pos]; }
+      function fail(msg) { throw new Error(msg); }
+      function parseGroup(close) { pos++; var inner = parseSeq([close]); if (peek() !== close) fail('括号不匹配'); pos++; return inner; }
+      function absGroup() { pos++; var inner = parseSeq(['|']); if (peek() !== '|') fail('绝对值符号不配对'); pos++; return 'abs(' + inner + ')'; }
+      function parseArg() {
+        var t = peek();
+        if (t == null) fail('表达式不完整');
+        if (t === '{') return parseGroup('}');
+        if (t === '(') return parseGroup(')');
+        if (t === '[') return parseGroup(']');
+        if (t === '|') return absGroup();
+        if (t === '-') { pos++; return '-' + parseArg(); }
+        if (t === '+') { pos++; return parseArg(); }
+        return parsePrimary();
+      }
+      function parseFnArg() {
+        var t = peek();
+        if (t == null) fail('函数缺少自变量');
+        if (t === '{' || t === '(' || t === '[') return parseArg();
+        var out = '';
+        if (t === '-') { pos++; out += '-'; }
+        out += parsePrimary();
+        while (peek() != null) {
+          var n = peek();
+          if (n === '^') { pos++; out += '^(' + parseArg() + ')'; continue; }
+          if (/^[0-9]/.test(n) || /^[A-Za-z]$/.test(n) || n === '\\pi') { out += parsePrimary(); continue; }
+          if (n === '\\cdot' || n === '\\times') { pos++; out += '*'; continue; }
+          break;
+        }
+        return out;
+      }
+      function parseFunction(cmd) {
+        var name = cmd.slice(1);
+        var pow = null, base = null;
+        if (peek() === '^' && name !== 'abs') { pos++; pow = parseArg(); }
+        if (name === 'log' && peek() === '_') { pos++; base = parseArg(); }
+        var arg = parseFnArg();
+        var e;
+        if (name === 'abs') e = 'abs(' + arg + ')';
+        else if (name === 'log' && base != null) e = 'log(' + arg + ', ' + base + ')';
+        else e = name + '(' + arg + ')';
+        if (pow != null) e = '(' + e + ')^(' + pow + ')';
+        return e;
+      }
+      function parsePrimary() {
+        var t = peek();
+        if (t == null) fail('表达式不完整');
+        if (t === '{') return '(' + parseGroup('}') + ')';
+        if (t === '(') return '(' + parseGroup(')') + ')';
+        if (t === '[') return '(' + parseGroup(']') + ')';
+        if (t === '|') return absGroup();
+        if (t === '\\frac') {
+          pos++;
+          var num = parseArg(), den = parseArg();
+          return '((' + num + ')/(' + den + '))';
+        }
+        if (t === '\\sqrt') {
+          pos++;
+          var root = null;
+          if (peek() === '[') root = parseGroup(']');
+          var arg = parseArg();
+          if (root != null) return '((' + arg + ')^(1/(' + root + ')))';
+          return 'sqrt(' + arg + ')';
+        }
+        if (t === '\\sin' || t === '\\cos' || t === '\\tan' || t === '\\log' || t === '\\ln' || t === '\\exp' || t === '\\abs') { pos++; return parseFunction(t); }
+        if (t === '\\pi') { pos++; return 'pi'; }
+        if (t === '\\cdot' || t === '\\times') { pos++; return '*'; }
+        if (t === '\\div') { pos++; return '/'; }
+        if (t === '\\pm' || t === '\\mp') fail('暂不支持 ± 号');
+        if (t === '\\int' || t === '\\sum' || t === '\\lim' || t === '\\infty') fail('暂不支持积分 / 求和 / 极限等符号');
+        if (t[0] === '\\') fail('暂不支持的符号 ' + t);
+        if (t === '+' || t === '-' || t === '*' || t === '/' || t === ',' || t === '.') { pos++; return t; }
+        if (/^[0-9]/.test(t) || /^[A-Za-z]$/.test(t)) { pos++; return t; }
+        if (t === ')' || t === ']' || t === '}') fail('括号不匹配');
+        fail('暂不支持的字符 ' + t);
+      }
+      function parseSeq(stop) {
+        var out = '';
+        while (pos < tokens.length) {
+          var t = tokens[pos];
+          if (stop && stop.indexOf(t) >= 0) break;
+          if (t === '^') { pos++; out += '^(' + parseArg() + ')'; continue; }
+          if (t === '_') { pos++; parseArg(); fail('暂不支持下标写法'); }
+          out += parsePrimary();
+          if (out.length > 400) fail('表达式过长');
+        }
+        return out;
+      }
+      var expr = parseSeq(null);
+      if (pos < tokens.length) fail('存在多余的符号');
+      if (!expr || !expr.trim()) return { ok: false, error: '没有识别到函数表达式' };
+      expr = expr.replace(/\s+/g, ' ').trim();
+      compileExpr(expr, 'x');
+      return { ok: true, expr: expr };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : '无法转换识别结果' };
+    }
+  }
+  function normalizeHwExpr(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    s = s.replace(/^\s*(?:y|[fF]\s*\(\s*x\s*\))\s*=\s*/i, '');
+    s = s.replace(/π/g, 'pi').replace(/[−–—]/g, '-').replace(/×/g, '*').replace(/÷/g, '/');
+    return s.trim();
+  }
+
+  var hwOpen = false;
+  var hwStrokes = [];
+  var hwDrawing = null;
+  var hwRev = 0;
+  var hwTimer = 0;
+  var hwBusy = false;
+  var hwPending = false;
+  var hwLoading = false;
+  var hwEngine = null;
+  var hwInk = null;
+  var hwVocab = null;
+  var hwEnginePromise = null;
+  var hwLastLatex = '';
+  var hwLastMs = 0;
+  var HW_IDLE_MS = 1100;
+
+  function setHwStatus(text, isErr) {
+    var el = $('#hwStatus'); if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('err', !!isErr);
+  }
+  function ensureHwEngine() {
+    if (hwEngine && hwVocab && hwInk) return Promise.resolve(true);
+    if (hwEnginePromise) return hwEnginePromise;
+    hwLoading = true;
+    setHwStatus('识别引擎加载中…', false);
+    hwEnginePromise = (async function () {
+      var ort = await import('onnxruntime-web');
+      var ink = await import('ink-on/core');
+      var vendorBase = new URL('./vendor/', location.href).href;
+      ort.env.wasm.wasmPaths = new URL('./vendor/ort/', location.href).href;
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.simd = true;
+      var engine = new ink.InferenceEngine({
+        encoderUrl: vendorBase + 'models/encoder_int8.onnx',
+        decoderUrl: vendorBase + 'models/decoder_int8.onnx',
+        beamWidth: 3,
+        executionProvider: 'wasm'
+      });
+      await engine.init();
+      var vocab = await ink.loadVocab(vendorBase + 'models/vocab.json');
+      hwInk = ink; hwEngine = engine; hwVocab = vocab; hwLoading = false;
+      return true;
+    })();
+    hwEnginePromise.catch(function (err) {
+      hwLoading = false; hwEnginePromise = null; hwEngine = null; hwVocab = null; hwInk = null;
+      setHwStatus('识别引擎加载失败：' + (err && err.message ? err.message : err), true);
+    });
+    return hwEnginePromise;
+  }
+  function sizeHwCanvas() {
+    var cv = $('#hwCanvas'); if (!cv) return;
+    var w = cv.clientWidth || 560, h = cv.clientHeight || 190;
+    if (w < 2 || h < 2) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var oldW = cv._cssW || w, oldH = cv._cssH || h;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    if (cv._cssW && (oldW !== w || oldH !== h)) {
+      var sx = w / oldW, sy = h / oldH;
+      hwStrokes.forEach(function (s) { s.points.forEach(function (p) { p.x *= sx; p.y *= sy; }); });
+    }
+    cv._cssW = w; cv._cssH = h; cv._dpr = dpr;
+    redrawHw();
+  }
+  function drawHwStroke(ctx, pts) {
+    if (!pts || !pts.length) return;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 1) ctx.lineTo(pts[0].x + 0.01, pts[0].y + 0.01);
+    else for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+  }
+  function redrawHw() {
+    var cv = $('#hwCanvas'); if (!cv) return;
+    var ctx = cv.getContext('2d'); if (!ctx) return;
+    var dpr = cv._dpr || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cv._cssW || cv.width, cv._cssH || cv.height);
+    ctx.lineWidth = 3.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+    hwStrokes.forEach(function (s) { drawHwStroke(ctx, s.points); });
+    if (hwDrawing) drawHwStroke(ctx, hwDrawing.points);
+    var ph = $('#hwPlaceholder');
+    if (ph) ph.hidden = hwStrokes.length > 0 || !!hwDrawing;
+  }
+  function bindHwCanvas() {
+    var cv = $('#hwCanvas'); if (!cv) return;
+    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (hwDrawing) return;
+      var p = pos(e);
+      hwDrawing = { id: e.pointerId, points: [p] };
+      try { cv.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      clearTimeout(hwTimer);
+      setHwStatus(hwLoading && !hwEngine ? '识别引擎加载中…' : '书写中…', false);
+      redrawHw();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!hwDrawing || e.pointerId !== hwDrawing.id) return;
+      var p = pos(e);
+      var last = hwDrawing.points[hwDrawing.points.length - 1];
+      if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 1.2) { hwDrawing.points.push(p); redrawHw(); }
+    });
+    function endStroke(e) {
+      if (!hwDrawing || e.pointerId !== hwDrawing.id) return;
+      var pts = hwDrawing.points.slice();
+      hwDrawing = null;
+      if (pts.length > 1) {
+        hwStrokes.push({ points: pts });
+        hwRev++;
+        clearTimeout(hwTimer);
+        setHwStatus(hwEngine ? '停笔后将自动识别…' : '识别引擎加载中…', false);
+        hwTimer = setTimeout(function () { runHwRecognition(false); }, HW_IDLE_MS);
+      }
+      redrawHw();
+    }
+    cv.addEventListener('pointerup', endStroke);
+    cv.addEventListener('pointercancel', endStroke);
+  }
+  function scheduleHwRecognition(ms) {
+    clearTimeout(hwTimer);
+    hwTimer = setTimeout(function () { runHwRecognition(false); }, ms == null ? HW_IDLE_MS : ms);
+  }
+  function runHwRecognition(manual) {
+    if (!hwOpen) return;
+    if (!hwStrokes.length) {
+      if (manual) { toast('请先在画布上书写函数', 1500); setHwStatus('请先在画布上书写函数', true); }
+      return;
+    }
+    if (!hwEngine) {
+      setHwStatus('识别引擎加载中…', false);
+      ensureHwEngine().then(function () {
+        if (!hwOpen) return;
+        if (hwStrokes.length) runHwRecognition(false);
+      }).catch(function () {});
+      return;
+    }
+    if (hwBusy) { hwPending = true; return; }
+    var strokes = hwStrokes.map(function (s) { return { points: s.points.map(function (p) { return { x: p.x, y: p.y }; }) }; });
+    var inkStrokes = strokes.map(function (s) { return { points: s.points, lineWidth: 2.6 }; });
+    if (!hwInk.isStrokeMeaningful(inkStrokes)) { setHwStatus('笔迹太小，请写得大一些', true); return; }
+    var rev = hwRev;
+    hwBusy = true;
+    hwPending = false;
+    setHwStatus('正在识别…', false);
+    var t0 = performance.now();
+    var input;
+    try { input = hwInk.preprocessStrokes(inkStrokes); }
+    catch (err) { hwBusy = false; setHwStatus('笔迹处理失败：' + (err && err.message ? err.message : err), true); return; }
+    hwEngine.recognize(input, hwVocab, 'auto').then(function (res) {
+      hwBusy = false;
+      hwLastMs = Math.round(performance.now() - t0);
+      var latex = res && res.latex ? String(res.latex).trim() : '';
+      hwLastLatex = latex;
+      if (!hwOpen) return;
+      if (rev !== hwRev) { scheduleHwRecognition(260); return; }
+      if (!latex) {
+        setHwStatus('没有识别出内容，请写得大一些、清晰一些', true);
+        if (hwPending) { hwPending = false; scheduleHwRecognition(150); }
+        return;
+      }
+      var lx = $('#hwLatex');
+      if (lx) { lx.hidden = false; lx.textContent = '识别 LaTeX：' + latex; }
+      var conv = latexToExpr(latex);
+      if (conv.ok) {
+        var inp = $('#hwExpr'); if (inp) inp.value = conv.expr;
+        setHwStatus('识别完成（' + (res.totalMs || hwLastMs) + ' ms）', false);
+      } else {
+        setHwStatus('已识别，但无法转换为函数：' + conv.error, true);
+      }
+      if (hwPending) { hwPending = false; scheduleHwRecognition(150); }
+    }).catch(function (err) {
+      hwBusy = false;
+      if (hwOpen) setHwStatus('识别失败：' + (err && err.message ? err.message : err), true);
+      if (hwPending) { hwPending = false; scheduleHwRecognition(200); }
+    });
+  }
+  function openHwPad() {
+    if (textEdit) cancelTextEditor();
+    closeToolMenu(); closeSceneMenu(); closeFnBuilder();
+    hwOpen = true; hwStrokes = []; hwDrawing = null; hwRev++; hwBusy = false; hwPending = false;
+    clearTimeout(hwTimer);
+    hwLastLatex = ''; hwLastMs = 0;
+    var modal = $('#hwPad'); if (!modal) return;
+    modal.hidden = false;
+    document.body.classList.add('hw-open');
+    var inp = $('#hwExpr'); if (inp) inp.value = '';
+    var lx = $('#hwLatex'); if (lx) { lx.hidden = true; lx.textContent = ''; }
+    setHwStatus(hwEngine ? '写完后自动识别' : '识别引擎加载中…', false);
+    sizeHwCanvas();
+    setTimeout(function () { if (hwOpen) sizeHwCanvas(); }, 40);
+    ensureHwEngine().then(function () {
+      if (!hwOpen) return;
+      if (hwBusy) return;
+      if (hwStrokes.length) { setHwStatus('正在识别…', false); runHwRecognition(false); }
+      else setHwStatus('写完后自动识别', false);
+    }).catch(function () {});
+  }
+  function closeHwPad() {
+    if (!hwOpen) return;
+    clearTimeout(hwTimer);
+    hwOpen = false; hwDrawing = null; hwBusy = false; hwPending = false;
+    var modal = $('#hwPad'); if (modal) modal.hidden = true;
+    document.body.classList.remove('hw-open');
+  }
+  function hwUndoStroke() {
+    if (!hwOpen) return;
+    if (!hwStrokes.length) { toast('没有可撤销的笔迹', 1200); return; }
+    hwStrokes.pop();
+    hwRev++;
+    clearTimeout(hwTimer);
+    setHwStatus(hwStrokes.length ? (hwEngine ? '停笔后将自动识别…' : '识别引擎加载中…') : (hwEngine ? '写完后自动识别' : '识别引擎加载中…'), false);
+    if (hwStrokes.length) scheduleHwRecognition(450);
+    redrawHw();
+  }
+  function hwClearAll() {
+    if (!hwOpen) return;
+    hwStrokes = []; hwDrawing = null; hwRev++;
+    clearTimeout(hwTimer);
+    var inp = $('#hwExpr'); if (inp) inp.value = '';
+    var lx = $('#hwLatex'); if (lx) { lx.hidden = true; lx.textContent = ''; }
+    hwLastLatex = '';
+    setHwStatus(hwEngine ? '写完后自动识别' : '识别引擎加载中…', false);
+    redrawHw();
+  }
+  function hwGenerate() {
+    if (!hwOpen) return;
+    var inp = $('#hwExpr');
+    var raw = inp ? String(inp.value || '').trim() : '';
+    if (!raw) {
+      setHwStatus('还没有识别出函数，请先手写并等待识别，或直接输入表达式', true);
+      toast('请先手写函数并等待识别', 1800);
+      return;
+    }
+    var expr = normalizeHwExpr(raw);
+    if (!expr) { setHwStatus('请输入函数表达式', true); return; }
+    var f = addFunction(expr);
+    if (!f) { setHwStatus('表达式无法识别，请修改后再生成', true); return; }
+    closeHwPad();
+    toast('已添加 y = ' + f.expr, 1600);
   }
 
   /* ============================== panel & lists ============================== */
@@ -3949,6 +4345,29 @@
     var fnTplBtn = $('#fnTemplateBtn');
     if (fnTplBtn) fnTplBtn.addEventListener('click', openFnBuilder);
     buildFnBuilderUI();
+    var fnHwBtn = $('#fnHwBtn');
+    if (fnHwBtn) fnHwBtn.addEventListener('click', openHwPad);
+    bindHwCanvas();
+    var hwUndoBtn = $('#hwUndo'); if (hwUndoBtn) hwUndoBtn.addEventListener('click', hwUndoStroke);
+    var hwClearBtn = $('#hwClear'); if (hwClearBtn) hwClearBtn.addEventListener('click', hwClearAll);
+    var hwRecogBtn = $('#hwRecogBtn'); if (hwRecogBtn) hwRecogBtn.addEventListener('click', function () { runHwRecognition(true); });
+    var hwGenBtn = $('#hwGenerate'); if (hwGenBtn) hwGenBtn.addEventListener('click', hwGenerate);
+    var hwCancelBtn = $('#hwCancel'); if (hwCancelBtn) hwCancelBtn.addEventListener('click', closeHwPad);
+    var hwCloseBtn = $('#hwClose'); if (hwCloseBtn) hwCloseBtn.addEventListener('click', closeHwPad);
+    var hwExprInp = $('#hwExpr');
+    if (hwExprInp) hwExprInp.addEventListener('keydown', function (ev) {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); hwGenerate(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); closeHwPad(); }
+    });
+    var hwModal = $('#hwPad');
+    if (hwModal) hwModal.addEventListener('click', function (ev) { if (ev.target === hwModal) closeHwPad(); });
+    if (typeof ResizeObserver !== 'undefined') {
+      try {
+        var hwCvEl = $('#hwCanvas');
+        if (hwCvEl) new ResizeObserver(function () { if (hwOpen) sizeHwCanvas(); }).observe(hwCvEl);
+      } catch (_) { /* ignore */ }
+    }
     $('#fnAdd').addEventListener('click', function () {
       var inp = $('#fnInput'); var v = inp.value.trim();
       if (!v) { toast('请输入函数表达式，如 x^2 - 2x - 3', 1500); return; }
@@ -3968,6 +4387,12 @@
 
     window.addEventListener('keydown', function (e) {
       if (fnBuild) { if (handleFnBuilderKey(e)) e.preventDefault(); return; }
+      if (hwOpen) {
+        var tagHw = (e.target && e.target.tagName) || '';
+        if (tagHw === 'INPUT' || tagHw === 'TEXTAREA') { if (e.key === 'Escape') { e.preventDefault(); closeHwPad(); } return; }
+        if (e.key === 'Escape') { e.preventDefault(); closeHwPad(); }
+        return;
+      }
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       var key = (e.key || '').toLowerCase();
@@ -3982,7 +4407,7 @@
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
     }
-    window.addEventListener('resize', sizeCanvas);
+    window.addEventListener('resize', function () { sizeCanvas(); if (hwOpen) sizeHwCanvas(); });
   }
 
   /* ============================== init & API ============================== */
@@ -4036,6 +4461,17 @@
           active: fnBuild.active,
           values: fnBuild.view === 'edit' ? fnDraftValues() : null,
           expr: fnBuild.view === 'edit' && fnBuild.tpl ? fnBuild.tpl.build(fnDraftValues()) : null
+        } : null,
+        hwPad: hwOpen ? {
+          open: true,
+          strokes: hwStrokes.length,
+          busy: hwBusy,
+          loading: hwLoading,
+          engineReady: !!hwEngine,
+          latex: hwLastLatex,
+          ms: hwLastMs,
+          expr: ($('#hwExpr') ? $('#hwExpr').value : ''),
+          status: ($('#hwStatus') ? $('#hwStatus').textContent : '')
         } : null
       };
     },
@@ -4043,6 +4479,8 @@
     addFunction: addFunction,
     addSequence: addSequence,
     openFnTemplates: openFnBuilder,
+    openHwPad: openHwPad,
+    hwLatexToExpr: latexToExpr,
     setTool: setTool,
     setMeasure: function (on) { showMeasures = !!on; var b = $('#measureBtn'); if (b) b.classList.toggle('on', showMeasures); schedule(); },
     exportDataUrl: function () { return cv.toDataURL('image/png'); },

@@ -353,6 +353,8 @@ body.touch-board #sceneTabs > button { min-width: 32px; }
   border: 1px dashed rgba(47, 107, 255, 0.45); background: rgba(47, 107, 255, 0.06);
   color: var(--blue-deep); font-size: 12.5px; font-weight: 800; letter-spacing: 0.01em;
 }
+.tpl-row { display: flex; gap: 6px; margin-top: 7px; }
+.tpl-row .tpl-entry { flex: 1; width: auto; margin-top: 0; padding: 0 6px; }
 .tpl-entry:active { background: rgba(47, 107, 255, 0.15); }
 body.touch-board .tpl-entry { height: 44px; font-size: 14px; }
 
@@ -466,4 +468,94 @@ body.projector .fb-note { font-size: 13.5px; }
   .fb-foot { margin-top: 5px; }
   .fb-foot button { height: 36px; }
   .fb-edit { gap: 6px; }
+}
+
+/* handwriting pad (on-device ink recognition) */
+#hwPad {
+  position: fixed; inset: 0; z-index: 68; display: flex; align-items: center; justify-content: center;
+  padding: 8px; background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.hw-card {
+  width: min(600px, 100%); max-height: calc(100vh - 16px); overflow-y: auto;
+  padding: 12px 12px 10px; background: #fff; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 26px 70px rgba(15, 23, 42, 0.34);
+}
+.hw-card::-webkit-scrollbar { width: 5px; }
+.hw-card::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.16); border-radius: 99px; }
+.hw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 2px 2px 8px; }
+.hw-head b { display: block; font-size: 15px; font-weight: 800; color: var(--ink); }
+.hw-head em { display: block; margin-top: 2px; font-style: normal; font-size: 11.5px; color: #64748b; line-height: 1.45; }
+#hwClose {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 10px;
+  background: rgba(15, 23, 42, 0.06); color: #475569; font-size: 15px; font-weight: 700;
+}
+.hw-stage {
+  position: relative; border-radius: 14px; overflow: hidden; border: 1.5px solid rgba(47, 107, 255, 0.28);
+  background: #fff; box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+#hwCanvas {
+  display: block; width: 100%; height: 190px; touch-action: none; cursor: crosshair;
+  background-color: #fff;
+  background-image:
+    linear-gradient(rgba(47, 107, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(47, 107, 255, 0.055) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+#hwPlaceholder {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: 13.5px; font-weight: 600; color: #94a3b8; letter-spacing: 0.02em;
+  pointer-events: none; white-space: nowrap;
+}
+.hw-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hw-tools button {
+  height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: #f8fafc; color: #334155; font-size: 12.5px; font-weight: 800;
+}
+.hw-tools button:active { transform: scale(0.96); background: #eef4ff; }
+#hwRecogBtn { border-color: rgba(47, 107, 255, 0.35); background: rgba(47, 107, 255, 0.08); color: var(--blue-deep); }
+#hwStatus {
+  flex: 1; min-width: 120px; text-align: right; font-size: 11.5px; font-weight: 600;
+  color: #64748b; line-height: 1.35;
+}
+#hwStatus.err { color: #c2410c; }
+.hw-result { margin-top: 9px; }
+.hw-result label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 800; color: #64748b; letter-spacing: 0.02em; }
+#hwExpr {
+  width: 100%; height: 42px; border-radius: 12px; border: 1px solid rgba(47, 107, 255, 0.28);
+  padding: 0 12px; font-family: var(--math); font-size: 17px; font-weight: 700; color: var(--ink);
+  background: #f8faff; outline: none; user-select: text; -webkit-user-select: text;
+}
+#hwExpr:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.14); background: #fff; }
+.hw-latex {
+  margin-top: 5px; padding: 0 2px; font-size: 11px; color: #94a3b8; font-family: Consolas, "Cascadia Mono", monospace;
+  word-break: break-all; user-select: text; -webkit-user-select: text;
+}
+.hw-foot { display: flex; gap: 8px; margin-top: 8px; }
+.hw-foot button {
+  flex: 1; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: #f8fafc;
+  color: #334155; font-size: 14px; font-weight: 800;
+}
+.hw-foot button.primary {
+  flex: 1.4; border-color: var(--blue); background: var(--blue); color: #fff;
+  box-shadow: 0 6px 16px rgba(47, 107, 255, 0.3);
+}
+.hw-foot button:active { transform: scale(0.97); }
+body.touch-board #hwCanvas { height: 220px; }
+body.touch-board .hw-tools button { height: 42px; font-size: 13.5px; padding: 0 14px; }
+body.touch-board .hw-foot button { height: 46px; }
+body.projector #hwExpr { font-size: 19px; }
+body.projector #hwStatus { font-size: 13px; }
+
+@media (max-height: 560px) {
+  .hw-card { padding: 9px 10px 8px; }
+  .hw-head { padding-bottom: 6px; }
+  .hw-head em { display: none; }
+  #hwCanvas { height: 132px; }
+  .hw-tools { margin-top: 6px; gap: 5px; }
+  .hw-tools button { height: 30px; padding: 0 10px; font-size: 12px; }
+  .hw-result { margin-top: 6px; }
+  #hwExpr { height: 36px; font-size: 15px; }
+  .hw-foot { margin-top: 6px; }
+  .hw-foot button { height: 36px; font-size: 13px; }
 }

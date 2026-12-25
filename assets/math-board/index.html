@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>数学画板</title>
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"onnxruntime-web":"./vendor/ort/ort.wasm.min.mjs","ink-on/core":"./vendor/ink-on/core.js"}}
+</script>
 </head>
 <body class="tool-move">
 <div id="app">
@@ -34,7 +37,7 @@
 
     <div id="empty">
       <h3>手绘一个圆试试</h3>
-      <p>下方选「手绘」画圆、椭圆、线段、矩形或三角形，抬笔自动规整<br>右上角「函数 / 曲线」可输入 y = f(x)、aₙ，或点「模板输入」用数字九宫格生成函数</p>
+      <p>下方选「手绘」画圆、椭圆、线段、矩形或三角形，抬笔自动规整<br>右上角「函数 / 曲线」可输入 y = f(x)、aₙ，或用「模板输入 / 手写输入」生成函数</p>
     </div>
 
     <div id="hint"></div>
@@ -124,7 +127,10 @@
           <input id="fnInput" type="text" placeholder="如 x^2 - 2x - 3" autocomplete="off" spellcheck="false">
           <button id="fnAdd" type="button">添加</button>
         </div>
-        <button id="fnTemplateBtn" class="tpl-entry" type="button" title="选择预设函数模板，点公式中的参数用数字九宫格输入">模板输入（九宫格数字）</button>
+        <div class="tpl-row">
+          <button id="fnTemplateBtn" class="tpl-entry" type="button" title="选择预设函数模板，点公式中的参数用数字九宫格输入">模板输入</button>
+          <button id="fnHwBtn" class="tpl-entry" type="button" title="打开手写板：屏幕手写函数，自动识别为表达式">手写输入</button>
+        </div>
         <div class="chips" id="fnChips">
           <button class="chip" data-fn="x^2 - 2x - 3" type="button">x²−2x−3</button>
           <button class="chip" data-fn="sin(x)" type="button">sin(x)</button>
@@ -160,6 +166,36 @@
         <div class="note">工具栏「变换」先定义变换（向量 / 对称轴 / 中心），再点要变换的点、线段、直线、圆、椭圆或多边形；生成的对象会随定义点与参数实时联动。</div>
       </div>
     </aside>
+  </div>
+</div>
+<div id="hwPad" role="dialog" aria-modal="true" aria-label="手写输入函数" hidden>
+  <div class="hw-card">
+    <div class="hw-head">
+      <div>
+        <b>手写输入函数</b>
+        <em id="hwSub">在下方写出函数，停笔后自动识别，如 y = x² − 2x − 3、sin(x)、1/x</em>
+      </div>
+      <button id="hwClose" type="button" title="关闭">✕</button>
+    </div>
+    <div class="hw-stage">
+      <canvas id="hwCanvas"></canvas>
+      <div id="hwPlaceholder">在这里手写函数表达式…</div>
+    </div>
+    <div class="hw-tools">
+      <button id="hwUndo" type="button">撤销一笔</button>
+      <button id="hwClear" type="button">清空</button>
+      <button id="hwRecogBtn" type="button">识别</button>
+      <span id="hwStatus" role="status" aria-live="polite">正在准备识别引擎…</span>
+    </div>
+    <div class="hw-result">
+      <label for="hwExpr">识别结果（可修改后再生成）</label>
+      <input id="hwExpr" type="text" placeholder="识别出的函数表达式会出现在这里" autocomplete="off" spellcheck="false">
+      <div id="hwLatex" class="hw-latex" hidden></div>
+    </div>
+    <div class="hw-foot">
+      <button id="hwCancel" type="button">取消</button>
+      <button id="hwGenerate" type="button" class="primary">生成函数</button>
+    </div>
   </div>
 </div>
 <div id="fnBuilder" role="dialog" aria-modal="true" aria-label="函数模板数字输入" hidden>
