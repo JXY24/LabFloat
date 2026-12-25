@@ -40,6 +40,30 @@
 
     <div id="palette" aria-label="选中对象颜色" hidden></div>
 
+    <div id="xformBar" role="group" aria-label="变换类型" hidden>
+      <div class="xmode" role="group" aria-label="变换类型">
+        <button type="button" class="xm active" data-xmode="translate">平移</button>
+        <button type="button" class="xm" data-xmode="reflect">轴对称</button>
+        <button type="button" class="xm" data-xmode="rotate">旋转</button>
+        <button type="button" class="xm" data-xmode="dilate">位似</button>
+      </div>
+      <span class="threeSep"></span>
+      <label class="xparam" id="xparamAngle" hidden>角度 <input id="xfAngle" type="number" value="90" min="-180" max="180" step="15">°</label>
+      <label class="xparam" id="xparamK" hidden>比 k <input id="xfK" type="number" value="2" min="0.1" max="4" step="0.1"></label>
+      <span class="xftip" id="xftip">先点向量起点、终点</span>
+    </div>
+
+    <div id="threeBar" role="group" aria-label="3D 立体图形" hidden>
+      <b>3D 视图</b>
+      <button type="button" class="xm active" data-shape="cube">正方体</button>
+      <button type="button" class="xm" data-shape="tetra">正四面体</button>
+      <button type="button" class="xm" data-shape="cylinder">圆柱</button>
+      <button type="button" class="xm" data-shape="cone">圆锥</button>
+      <button type="button" class="xm" data-shape="sphere">球</button>
+      <span class="threeSep"></span>
+      <button type="button" class="xm on" id="threeAuto">自动旋转</button>
+    </div>
+
     <div id="toolbar" role="toolbar" aria-label="画板工具">
       <button class="tbtn active" data-tool="move" type="button">移动</button>
       <button class="tbtn" data-tool="pen" type="button">手绘</button>
@@ -52,8 +76,10 @@
       <button class="tbtn" data-tool="intersect" type="button">交点</button>
       <button class="tbtn" data-tool="perp" type="button">垂线</button>
       <button class="tbtn" data-tool="para" type="button">平行线</button>
+      <button class="tbtn" data-tool="xform" type="button">变换</button>
       <button class="tbtn" data-tool="conic" type="button">圆锥曲线</button>
       <button class="tbtn" data-tool="locus" type="button">轨迹</button>
+      <button class="tbtn" id="threeBtn" type="button" title="进入 / 退出 3D 立体视图">3D 视图</button>
     </div>
 
     <aside id="panel" aria-label="函数与数列">
@@ -96,6 +122,10 @@
         <div class="psec" style="margin-top:16px">圆锥曲线（焦点 + 准线 + 离心率 e）</div>
         <div class="flist" id="conicList"></div>
         <div class="note">先点焦点（点空白处会新建），再点一条直线或线段作为准线；e = 1 为抛物线，e &lt; 1 为椭圆，e &gt; 1 为双曲线。</div>
+
+        <div class="psec" style="margin-top:16px">变换（平移 / 轴对称 / 旋转 / 位似）</div>
+        <div class="flist" id="xformList"></div>
+        <div class="note">工具栏「变换」先定义变换（向量 / 对称轴 / 中心），再点要变换的点、线段、直线、圆、椭圆或多边形；生成的对象会随定义点与参数实时联动。</div>
       </div>
     </aside>
   </div>

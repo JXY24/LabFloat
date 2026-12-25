@@ -52,7 +52,11 @@
   var view = { cx: 0, cy: 0, scale: 64 };
   var tool = 'move';
   var selection = null;
-  var pending = { points: [], objs: [] };
+  var pending = { points: [], objs: [], xf: null };
+  var xfMode = 'translate', xfAngle = 90, xfK = 2;
+  var mode3d = false;
+  var three = { shape: 'cube', yaw: 0.65, pitch: -0.42, zoom: 1, auto: true };
+  var threeDrag = null;
   var hist = [], future = [];
   var fx = null;
   var stroke = null;
@@ -448,6 +452,97 @@
     computeAll();
     return out;
   }
+  /* ---------- transformations: translate / reflect / rotate / dilate ---------- */
+  function applyXform(xf, p) {
+    if (!xf || xf.kind !== 'xform' || !p) return null;
+    if (xf.mode === 'translate') {
+      var a = ptOf(xf.a), b = ptOf(xf.b);
+      if (!a || !b) return null;
+      return { x: p.x + (b.x - a.x), y: p.y + (b.y - a.y) };
+    }
+    if (xf.mode === 'reflect') {
+      var g = lineGeom(getItem(xf.line));
+      if (!g) return null;
+      var L2 = g.d.x * g.d.x + g.d.y * g.d.y;
+      if (L2 < 1e-12) return null;
+      var t = ((p.x - g.a.x) * g.d.x + (p.y - g.a.y) * g.d.y) / L2;
+      var fx0 = g.a.x + t * g.d.x, fy0 = g.a.y + t * g.d.y;
+      return { x: 2 * fx0 - p.x, y: 2 * fy0 - p.y };
+    }
+    if (xf.mode === 'rotate') {
+      var c = ptOf(xf.center);
+      if (!c) return null;
+      var ang = (Number(xf.angle) || 0) * Math.PI / 180;
+      var cs = Math.cos(ang), sn = Math.sin(ang);
+      var dx = p.x - c.x, dy = p.y - c.y;
+      return { x: c.x + dx * cs - dy * sn, y: c.y + dx * sn + dy * cs };
+    }
+    if (xf.mode === 'dilate') {
+      var c2 = ptOf(xf.center);
+      if (!c2) return null;
+      var k = Number(xf.k);
+      if (!isFinite(k)) k = 1;
+      return { x: c2.x + (p.x - c2.x) * k, y: c2.y + (p.y - c2.y) * k };
+    }
+    return null;
+  }
+  function addTransformedPoint(srcId, xfId, color) {
+    return addItem({ kind: 'point', dep: 'xform', src: srcId, xf: xfId, x: 0, y: 0, color: color || ACCENT });
+  }
+  function applyTransform(obj, xfId) {
+    if (!obj) return null;
+    var color = obj.color || ACCENT;
+    if (obj.kind === 'point') {
+      var p = addTransformedPoint(obj.id, xfId, color);
+      computeAll();
+      return p.id;
+    }
+    if (obj.kind === 'segment') {
+      var a = addTransformedPoint(obj.p1, xfId, color), b = addTransformedPoint(obj.p2, xfId, color);
+      computeAll();
+      return addItem({ kind: 'segment', p1: a.id, p2: b.id, color: color }).id;
+    }
+    if (obj.kind === 'line') {
+      if (!obj.def || obj.def.type !== '2p') return null;
+      var la = addTransformedPoint(obj.def.p1, xfId, color), lb = addTransformedPoint(obj.def.p2, xfId, color);
+      computeAll();
+      return addItem({ kind: 'line', def: { type: '2p', p1: la.id, p2: lb.id }, color: color }).id;
+    }
+    if (obj.kind === 'circle') {
+      var cc = addTransformedPoint(obj.p1, xfId, color), cr = addTransformedPoint(obj.p2, xfId, color);
+      computeAll();
+      return addItem({ kind: 'circle', p1: cc.id, p2: cr.id, color: color }).id;
+    }
+    if (obj.kind === 'ellipse') {
+      var ec = addTransformedPoint(obj.p1, xfId, color), ea = addTransformedPoint(obj.p2, xfId, color), eb = addTransformedPoint(obj.p3, xfId, color);
+      computeAll();
+      return addItem({ kind: 'ellipse', p1: ec.id, p2: ea.id, p3: eb.id, color: color }).id;
+    }
+    if (obj.kind === 'polygon') {
+      var ids = [];
+      for (var i = 0; i < obj.pts.length; i++) ids.push(addTransformedPoint(obj.pts[i], xfId, color).id);
+      computeAll();
+      return addItem({ kind: 'polygon', pts: ids, color: color }).id;
+    }
+    return null;
+  }
+  function xformTitle(xf) {
+    if (!xf) return '';
+    if (xf.mode === 'translate') return '平移（向量）';
+    if (xf.mode === 'reflect') return '轴对称';
+    if (xf.mode === 'rotate') return '旋转 · ' + (Number(xf.angle) || 0) + '°';
+    return '位似 · k = ' + (Number(xf.k) || 1);
+  }
+  function xformKindName(xf) {
+    if (!xf) return '';
+    return xf.mode === 'translate' ? '平移' : xf.mode === 'reflect' ? '轴对称' : xf.mode === 'rotate' ? '旋转' : '位似';
+  }
+  function xformBarTip() {
+    if (xfMode === 'translate') return '先点向量起点、终点';
+    if (xfMode === 'reflect') return '先点对称轴（直线 / 线段）';
+    if (xfMode === 'rotate') return '先点旋转中心（点或空白处）';
+    return '先点位似中心（点或空白处）';
+  }
   function refreshLoci() {
     var list = [];
     for (var i = 0; i < scene.items.length; i++) if (scene.items[i].kind === 'locus') list.push(scene.items[i]);
@@ -461,7 +556,13 @@
       if (it.dep === 'curve') return [it.fn];
       if (it.dep === 'mid') return [it.a, it.b];
       if (it.dep === 'inter') return [it.a, it.b];
+      if (it.dep === 'xform') return [it.src, it.xf];
       return [];
+    }
+    if (it.kind === 'xform') {
+      if (it.mode === 'translate') return [it.a, it.b];
+      if (it.mode === 'reflect') return [it.line];
+      return [it.center];
     }
     if (it.kind === 'segment') return [it.p1, it.p2];
     if (it.kind === 'line') return it.def && it.def.type === '2p' ? [it.def.p1, it.def.p2] : [it.def.pt, it.def.line];
@@ -515,6 +616,13 @@
     if (it.dep === 'mid') {
       var a = ptOf(it.a), b = ptOf(it.b);
       if (a && b) { it.x = (a.x + b.x) / 2; it.y = (a.y + b.y) / 2; } else { it.x = NaN; it.y = NaN; }
+      return;
+    }
+    if (it.dep === 'xform') {
+      var xf = getItem(it.xf), srcP = ptOf(it.src);
+      var q = xf && srcP ? applyXform(xf, srcP) : null;
+      if (q && isFinite(q.x) && isFinite(q.y)) { it.x = q.x; it.y = q.y; }
+      else { it.x = NaN; it.y = NaN; }
       return;
     }
     if (it.dep === 'curve') {
@@ -791,7 +899,7 @@
     }
     selection = null; pending.points = []; pending.objs = []; fx = null;
     computeAll();
-    renderFnList(); renderSeqList(); renderConicList(); updateEmpty(); updateDelBtn(); updateHistBtns();
+    renderFnList(); renderSeqList(); renderConicList(); renderXformList(); updateEmpty(); updateDelBtn(); updateHistBtns();
     schedule();
   }
   function undo() {
@@ -1278,9 +1386,141 @@
     ctx.strokeStyle = ACCENT; ctx.lineWidth = 3.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.globalAlpha = 0.95; ctx.stroke(); ctx.globalAlpha = 1;
   }
+  /* ============================== 3D view ============================== */
+  function build3D(shape) {
+    var V = [], E = [], F = [];
+    function av(x, y, z) { V.push([x, y, z]); return V.length - 1; }
+    if (shape === 'tetra') {
+      var ts = 1.02;
+      av(ts, ts, ts); av(ts, -ts, -ts); av(-ts, ts, -ts); av(-ts, -ts, ts);
+      E = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];
+      F = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]];
+    } else if (shape === 'cylinder' || shape === 'cone') {
+      var n = 24, r = 0.95, h = 1.15, q, ang;
+      if (shape === 'cylinder') {
+        for (q = 0; q < n; q++) { ang = q / n * Math.PI * 2; av(Math.cos(ang) * r, -h, Math.sin(ang) * r); }
+        for (q = 0; q < n; q++) { ang = q / n * Math.PI * 2; av(Math.cos(ang) * r, h, Math.sin(ang) * r); }
+        for (q = 0; q < n; q++) { E.push([q, (q + 1) % n]); E.push([n + q, n + (q + 1) % n]); E.push([q, n + q]); }
+      } else {
+        av(0, h, 0);
+        for (q = 0; q < n; q++) { ang = q / n * Math.PI * 2; av(Math.cos(ang) * r, -h, Math.sin(ang) * r); }
+        for (q = 0; q < n; q++) { E.push([0, 1 + q]); E.push([1 + q, 1 + (q + 1) % n]); }
+      }
+    } else if (shape === 'sphere') {
+      var latN = 5, lonN = 16, R = 1.12, li, lj, phi, th;
+      for (li = 0; li < latN; li++) {
+        phi = -Math.PI / 2 + Math.PI * (li + 1) / (latN + 1);
+        for (lj = 0; lj < lonN; lj++) { th = lj / lonN * Math.PI * 2; av(Math.cos(phi) * Math.cos(th) * R, Math.sin(phi) * R, Math.cos(phi) * Math.sin(th) * R); }
+      }
+      function sid(x, y) { return x * lonN + ((y + lonN) % lonN); }
+      for (li = 0; li < latN; li++) for (lj = 0; lj < lonN; lj++) {
+        E.push([sid(li, lj), sid(li, lj + 1)]);
+        if (li < latN - 1) E.push([sid(li, lj), sid(li + 1, lj)]);
+      }
+    } else {
+      for (var sx = -1; sx <= 1; sx += 2) for (var sy = -1; sy <= 1; sy += 2) for (var sz = -1; sz <= 1; sz += 2) av(sx, sy, sz);
+      for (var ix = 0; ix < 2; ix++) for (var iy = 0; iy < 2; iy++) for (var iz = 0; iz < 2; iz++) {
+        var ii = ix * 4 + iy * 2 + iz;
+        if (ix === 0) E.push([ii, ii + 4]);
+        if (iy === 0) E.push([ii, ii + 2]);
+        if (iz === 0) E.push([ii, ii + 1]);
+      }
+      F = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+    }
+    return { V: V, E: E, F: F };
+  }
+  function project3(p) {
+    var cy = Math.cos(three.yaw), sy = Math.sin(three.yaw), cp = Math.cos(three.pitch), sp = Math.sin(three.pitch);
+    var x = p[0] * cy + p[2] * sy;
+    var z0 = -p[0] * sy + p[2] * cy;
+    var y = p[1];
+    var y2 = y * cp - z0 * sp;
+    var z2 = y * sp + z0 * cp;
+    var cam = 6, f = Math.min(W, H) * 1.55 * three.zoom;
+    var denom = cam - z2;
+    if (denom < 0.6) denom = 0.6;
+    var k = f / denom;
+    return { x: W / 2 + x * k, y: H / 2 - y2 * k, z: z2 };
+  }
+  function draw3D() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    var mesh = build3D(three.shape);
+    var PJ = mesh.V.map(project3);
+    var O = project3([0, 0, 0]);
+    var axes = [[[2.5, 0, 0], '#2f6bff', 'x'], [[0, 2.5, 0], '#e2572b', 'y'], [[0, 0, 2.5], '#0e9d58', 'z']];
+    ctx.lineWidth = 1.4;
+    for (var ai = 0; ai < axes.length; ai++) {
+      var ap = project3(axes[ai][0]);
+      ctx.beginPath(); ctx.moveTo(O.x, O.y); ctx.lineTo(ap.x, ap.y);
+      ctx.strokeStyle = rgba(axes[ai][1], 0.5); ctx.stroke();
+      ctx.fillStyle = axes[ai][1]; ctx.font = '700 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(axes[ai][2], ap.x + 5, ap.y - 4);
+    }
+    ctx.lineJoin = 'round';
+    var faces = [];
+    for (var fi = 0; fi < mesh.F.length; fi++) {
+      var ff = mesh.F[fi], zsum = 0;
+      for (var vi = 0; vi < ff.length; vi++) zsum += PJ[ff[vi]].z;
+      faces.push({ f: ff, z: zsum / ff.length });
+    }
+    faces.sort(function (a, b) { return a.z - b.z; });
+    for (fi = 0; fi < faces.length; fi++) {
+      var fa = faces[fi].f;
+      ctx.beginPath(); ctx.moveTo(PJ[fa[0]].x, PJ[fa[0]].y);
+      for (vi = 1; vi < fa.length; vi++) ctx.lineTo(PJ[fa[vi]].x, PJ[fa[vi]].y);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(47, 107, 255, 0.055)'; ctx.fill();
+    }
+    var nEdges = mesh.E.length;
+    for (var ei = 0; ei < nEdges; ei++) {
+      var e = mesh.E[ei], p1 = PJ[e[0]], p2 = PJ[e[1]];
+      var front = (p1.z + p2.z) / 2 >= -0.05;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+      ctx.strokeStyle = front ? 'rgba(47, 107, 255, 0.92)' : 'rgba(47, 107, 255, 0.32)';
+      ctx.lineWidth = front ? 2.2 : 1.3;
+      ctx.stroke();
+    }
+    if (three.shape === 'cube' || three.shape === 'tetra') {
+      for (var di = 0; di < PJ.length; di++) {
+        var dp = PJ[di];
+        ctx.beginPath(); ctx.arc(dp.x, dp.y, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.lineWidth = 1.8; ctx.strokeStyle = '#2f6bff'; ctx.stroke();
+      }
+    }
+    var names = { cube: '正方体', tetra: '正四面体', cylinder: '圆柱', cone: '圆锥', sphere: '球' };
+    ctx.font = '600 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('拖动旋转 · 滚轮缩放 · 双击复位 · ' + (names[three.shape] || ''), 14, 60);
+    if (three.auto && !threeDrag) { three.yaw += 0.0065; schedule(); }
+  }
+  function enter3D() {
+    if (mode3d) return;
+    mode3d = true;
+    pending.points = []; pending.objs = []; pending.xf = null;
+    var xb = $('#xformBar'); if (xb) xb.hidden = true;
+    var tb = $('#threeBar'); if (tb) tb.hidden = false;
+    var btn = $('#threeBtn'); if (btn) btn.classList.add('on');
+    document.body.classList.add('mode-3d');
+    var hint = $('#hint'); if (hint) hint.textContent = '';
+    schedule();
+  }
+  function exit3D() {
+    if (!mode3d) return;
+    mode3d = false; threeDrag = null;
+    var tb = $('#threeBar'); if (tb) tb.hidden = true;
+    var btn = $('#threeBtn'); if (btn) btn.classList.remove('on');
+    document.body.classList.remove('mode-3d');
+    updateHint(); updateEmpty(); schedule();
+  }
+  function toggle3D() { if (mode3d) exit3D(); else enter3D(); }
+
   function draw() {
     if (fx && performance.now() - fx.t0 >= 190) fx = null;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (mode3d) { draw3D(); return; }
     drawGrid();
     for (var i = 0; i < scene.funcs.length; i++) drawFunctionLine(scene.funcs[i]);
     for (var j = 0; j < scene.seqs.length; j++) drawSequence(scene.seqs[j]);
@@ -1742,7 +1982,7 @@
     computeAll();
     refreshLoci();
     updateEmpty(); updateDelBtn(); updateHistBtns();
-    renderConicList();
+    renderConicList(); renderXformList();
     persist();
     schedule();
   }
@@ -1808,21 +2048,43 @@
     perp: '先点一条线，再点一个点',
     para: '先点一条线，再点一个点',
     conic: '先点焦点（空白处会新建点），再点一条直线或线段作为准线',
-    locus: '先点轨迹上的动点，再点驱动它的可滑动点'
+    locus: '先点轨迹上的动点，再点驱动它的可滑动点',
+    xform: '先定义变换：平移向量 / 对称轴 / 中心'
   };
+  function updateXformBar() {
+    var bar = $('#xformBar'); if (!bar) return;
+    var btns = bar.querySelectorAll('.xm[data-xmode]');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.xmode === xfMode);
+    var pa = $('#xparamAngle'), pk = $('#xparamK'), tip = $('#xftip');
+    if (pa) pa.hidden = xfMode !== 'rotate';
+    if (pk) pk.hidden = xfMode !== 'dilate';
+    if (tip) tip.textContent = pending.xf ? '再点要变换的图形' : xformBarTip();
+    var ai = $('#xfAngle'); if (ai && document.activeElement !== ai) ai.value = String(xfAngle);
+    var ki = $('#xfK'); if (ki && document.activeElement !== ki) ki.value = String(xfK);
+    if (tool === 'xform') updateHint();
+  }
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = [];
-    var btns = document.querySelectorAll('.tbtn');
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null;
+    if (mode3d) exit3D();
+    var btns = document.querySelectorAll('.tbtn[data-tool]');
     for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.tool === t);
     document.body.className = 'tool-' + t + (scene.items.length + scene.funcs.length + scene.seqs.length ? ' has-content' : '');
+    var xb = $('#xformBar'); if (xb) xb.hidden = t !== 'xform';
+    if (t === 'xform') updateXformBar();
     updateHint();
     schedule();
   }
   function updateHint() {
+    if (mode3d) return;
     var h = HINTS[tool] || '';
     if (tool === 'conic' && pending.objs.length) h = '已选焦点 · 再点一条直线或线段作为准线';
     else if (tool === 'locus' && pending.points.length) h = '已选轨迹点 · 再点驱动它的可滑动点';
-    else {
+    else if (tool === 'xform') {
+      var xfNow = pending.xf ? getItem(pending.xf) : null;
+      if (xfNow) h = '已定义' + xformKindName(xfNow) + ' · 再点要变换的图形（按 Esc 结束）';
+      else if (xfMode === 'translate' && pending.objs.length) h = '已选向量起点 · 再点向量终点';
+      else h = xformBarTip();
+    } else {
       if (pending.points.length) h += ' · 已选 ' + pending.points.length + ' 个点';
       if (pending.objs.length) h += ' · 已选 1 个对象';
     }
@@ -1965,6 +2227,74 @@
       addItem({ kind: 'conic', focus: focusId, dir: dirHit.id, e: 1, color: ACCENT });
       afterChange();
       toast('已创建圆锥曲线（e = 1 抛物线）；在右侧面板拖动 e 可变为椭圆 / 双曲线', 2500);
+      return;
+    }
+    if (tool === 'xform') {
+      var xfPending = pending.xf ? getItem(pending.xf) : null;
+      if (!xfPending) {
+        if (xfMode === 'translate') {
+          if (!pending.objs.length) {
+            var vs = hitPoint(s, 22);
+            if (!vs) {
+              pushHistory();
+              var vpNew = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+              vs = vpNew;
+              afterChange();
+            }
+            pending.objs = [vs.id];
+            updateHint(); updateXformBar(); schedule();
+            toast('已选向量起点 · 再点向量终点', 1400);
+            return;
+          }
+          var va = pending.objs[0];
+          pushHistory();
+          var vb = hitPoint(s, 22);
+          if (!vb) vb = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
+          if (vb.id === va) { hist.pop(); toast('起点与终点不能是同一个点', 1400); return; }
+          var xfT = addItem({ kind: 'xform', mode: 'translate', a: va, b: vb.id, color: ACCENT });
+          pending.objs = [];
+          pending.xf = xfT.id;
+          afterChange(); updateHint(); updateXformBar();
+          toast('已定义平移向量 · 再点要变换的图形', 1800);
+          return;
+        }
+        if (xfMode === 'reflect') {
+          var axHit = hitKind(s, 16, ['line', 'segment']);
+          if (!axHit) { toast('请点一条直线或线段作为对称轴（可先用直线 / 线段工具画好）', 2000); return; }
+          pushHistory();
+          var xfR = addItem({ kind: 'xform', mode: 'reflect', line: axHit.id, color: ACCENT });
+          pending.xf = xfR.id;
+          afterChange(); updateHint(); updateXformBar();
+          toast('已定义对称轴 · 再点要变换的图形', 1800);
+          return;
+        }
+        // rotate / dilate: center point (existing or new)
+        var cp = hitPoint(s, 22);
+        pushHistory();
+        var cId;
+        if (cp) cId = cp.id;
+        else cId = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT }).id;
+        var xfC = xfMode === 'rotate'
+          ? addItem({ kind: 'xform', mode: 'rotate', center: cId, angle: xfAngle, color: ACCENT })
+          : addItem({ kind: 'xform', mode: 'dilate', center: cId, k: xfK, color: ACCENT });
+        pending.xf = xfC.id;
+        afterChange(); updateHint(); updateXformBar();
+        toast((xfMode === 'rotate' ? '已定义旋转中心（' + xfAngle + '°）' : '已定义位似中心（k = ' + xfK + '）') + ' · 再点要变换的图形', 1900);
+        return;
+      }
+      // a transform is defined: pick target object
+      var tp = hitPoint(s, 20) || hitShape(s, 16);
+      if (!tp) { toast('请点要变换的图形：点 / 线段 / 直线 / 圆 / 椭圆 / 多边形', 1500); return; }
+      if (tp.kind === 'ink' || tp.kind === 'locus' || tp.kind === 'conic' || tp.kind === 'xform') {
+        toast('该类型暂不支持变换（支持点、线段、直线、圆、椭圆、多边形）', 1900);
+        return;
+      }
+      pushHistory();
+      var madeId = applyTransform(tp, pending.xf);
+      if (!madeId) { hist.pop(); toast('该对象暂不支持变换', 1700); return; }
+      selection = madeId; updateDelBtn();
+      afterChange(); updateHint(); updateXformBar();
+      toast('已生成变换后的图形 · 可继续点其他图形，按 Esc 结束', 1700);
       return;
     }
     if (tool === 'locus') {
@@ -2143,6 +2473,60 @@
       box.appendChild(card);
     });
   }
+  function renderXformList() {
+    var box = $('#xformList'); if (!box) return;
+    box.textContent = '';
+    var list = [];
+    for (var i = 0; i < scene.items.length; i++) if (scene.items[i].kind === 'xform') list.push(scene.items[i]);
+    if (!list.length) {
+      box.appendChild(el('div', 'emptyList', '还没有变换：用下方「变换」工具先定义平移向量 / 对称轴 / 中心'));
+      return;
+    }
+    list.forEach(function (xf) {
+      var card = el('div', 'fcard xformcard');
+      var row = el('div', 'frow');
+      var dot = el('span', 'dot'); dot.style.background = xf.color || ACCENT;
+      row.appendChild(dot);
+      row.appendChild(el('span', 'fexpr', xformKindName(xf)));
+      var del = el('button', null, '✕'); del.type = 'button'; del.title = '删除变换（同时移除由它生成的图形）';
+      del.addEventListener('click', function () {
+        pushHistory();
+        removeWithDependents(xf.id);
+        rebuildMap();
+        if (selection && !scene.map.get(selection)) selection = null;
+        afterChange();
+      });
+      row.appendChild(del);
+      card.appendChild(row);
+      if (xf.mode === 'rotate' || xf.mode === 'dilate') {
+        var isRot = xf.mode === 'rotate';
+        var prow = el('div', 'prow');
+        prow.appendChild(el('label', null, isRot ? 'θ' : 'k'));
+        var inp = document.createElement('input');
+        inp.type = 'range';
+        if (isRot) { inp.min = '-180'; inp.max = '180'; inp.step = '15'; inp.value = String(Number(xf.angle) || 0); }
+        else { inp.min = '0.1'; inp.max = '4'; inp.step = '0.1'; inp.value = String(Number(xf.k) || 1); }
+        var val = el('b', null, isRot ? String(Number(xf.angle) || 0) + '°' : (Number(xf.k) || 1).toFixed(1));
+        var busy = false;
+        inp.addEventListener('pointerdown', function () { if (!busy) { pushHistory(); busy = true; } });
+        inp.addEventListener('keydown', function () { if (!busy) { pushHistory(); busy = true; } });
+        inp.addEventListener('input', function () {
+          var v = parseFloat(inp.value);
+          if (!isFinite(v)) return;
+          if (isRot) { xf.angle = v; val.textContent = v + '°'; }
+          else { xf.k = v; val.textContent = v.toFixed(1); }
+          computeAll(); refreshLoci(); schedule();
+          if (tool === 'xform') updateHint();
+        });
+        inp.addEventListener('change', function () { busy = false; persist(); });
+        prow.appendChild(inp); prow.appendChild(val);
+        card.appendChild(prow);
+      } else {
+        card.appendChild(el('div', 'smeta', xf.mode === 'translate' ? '向量 = 终点 − 起点' : '关于所选直线 / 线段的轴对称'));
+      }
+      box.appendChild(card);
+    });
+  }
   function addFunction(expr) {
     var c;
     try { c = compileExpr(expr, 'x'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
@@ -2272,6 +2656,13 @@
   cv.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     var s = evPos(e);
+    if (mode3d) {
+      try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+      pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
+      threeDrag = { id: e.pointerId, x: s.x, y: s.y };
+      schedule();
+      return;
+    }
     if (e.pointerType === 'pen') { penActiveUntil = performance.now() + 1500; }
     else if (e.pointerType === 'touch' && performance.now() < penActiveUntil) { e.preventDefault(); return; }
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2300,6 +2691,15 @@
   cv.addEventListener('pointermove', function (e) {
     var s = evPos(e);
     if (pointers.has(e.pointerId)) { var pp = pointers.get(e.pointerId); pp.x = s.x; pp.y = s.y; }
+    if (mode3d) {
+      if (!threeDrag || threeDrag.id !== e.pointerId) return;
+      var dx3 = s.x - threeDrag.x, dy3 = s.y - threeDrag.y;
+      threeDrag.x = s.x; threeDrag.y = s.y;
+      three.yaw += dx3 * 0.011;
+      three.pitch = clamp(three.pitch + dy3 * 0.009, -1.45, 1.45);
+      schedule();
+      return;
+    }
     if (gesture) { if (pointers.size >= 2) updateGesture(); return; }
     if (!pointers.has(e.pointerId)) return;
     if (ignoreUntilEmpty) return;
@@ -2333,6 +2733,11 @@
 
   function endPointer(e) {
     var wasCancel = e.type === 'pointercancel';
+    if (mode3d) {
+      if (threeDrag && threeDrag.id === e.pointerId) threeDrag = null;
+      pointers.delete(e.pointerId);
+      return;
+    }
     pointers.delete(e.pointerId);
     if (gesture) {
       if (pointers.size < 2) {
@@ -2365,6 +2770,11 @@
   cv.addEventListener('pointercancel', endPointer);
   cv.addEventListener('wheel', function (e) {
     e.preventDefault();
+    if (mode3d) {
+      three.zoom = clamp(three.zoom * Math.exp(-e.deltaY * 0.0012), 0.5, 2.6);
+      schedule();
+      return;
+    }
     var s = evPos(e), w = toWorld(s);
     var sc = clamp(view.scale * Math.exp(-e.deltaY * 0.0012), 14, 360);
     view.scale = sc;
@@ -2375,10 +2785,53 @@
 
   /* ============================== UI bindings ============================== */
   function bindUI() {
-    var tb = document.querySelectorAll('.tbtn');
+    var tb = document.querySelectorAll('.tbtn[data-tool]');
     for (var i = 0; i < tb.length; i++) {
       tb[i].addEventListener('click', function () { setTool(this.dataset.tool); });
     }
+    var xms = document.querySelectorAll('#xformBar .xm[data-xmode]');
+    for (var xi = 0; xi < xms.length; xi++) {
+      xms[xi].addEventListener('click', function () {
+        xfMode = this.dataset.xmode;
+        pending.objs = []; pending.xf = null;
+        if (tool !== 'xform') setTool('xform');
+        updateXformBar(); updateHint(); schedule();
+      });
+    }
+    var fai = $('#xfAngle');
+    if (fai) fai.addEventListener('change', function () {
+      var v = parseFloat(fai.value);
+      if (isFinite(v)) xfAngle = clamp(v, -180, 180);
+      fai.value = String(xfAngle);
+      toast('旋转角度设为 ' + xfAngle + '°（下次创建旋转变换时生效）', 1500);
+    });
+    var fki = $('#xfK');
+    if (fki) fki.addEventListener('change', function () {
+      var v = parseFloat(fki.value);
+      if (isFinite(v)) xfK = clamp(v, 0.1, 4);
+      fki.value = String(xfK);
+      toast('位似比设为 ' + xfK + '（下次创建位似变换时生效）', 1500);
+    });
+    var threeBtn = $('#threeBtn');
+    if (threeBtn) threeBtn.addEventListener('click', function () { toggle3D(); });
+    var sbs = document.querySelectorAll('#threeBar .xm[data-shape]');
+    for (var si = 0; si < sbs.length; si++) {
+      sbs[si].addEventListener('click', function () {
+        three.shape = this.dataset.shape;
+        for (var sj = 0; sj < sbs.length; sj++) sbs[sj].classList.toggle('active', sbs[sj] === this);
+        schedule();
+      });
+    }
+    var tAuto = $('#threeAuto');
+    if (tAuto) tAuto.addEventListener('click', function () {
+      three.auto = !three.auto;
+      tAuto.classList.toggle('on', three.auto);
+      schedule();
+    });
+    cv.addEventListener('dblclick', function () {
+      if (!mode3d) return;
+      three.yaw = 0.65; three.pitch = -0.42; three.zoom = 1; schedule();
+    });
     $('#undoBtn').addEventListener('click', undo);
     $('#redoBtn').addEventListener('click', redo);
     $('#delBtn').addEventListener('click', deleteSelected);
@@ -2435,7 +2888,7 @@
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Escape') { pending.points = []; pending.objs = []; selection = null; updateHint(); updateDelBtn(); schedule(); }
+      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
     });
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
@@ -2449,8 +2902,8 @@
     sizeCanvas();
     setTool('move');
     var had = loadSaved();
-    if (!had) { renderConicList(); updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
-    else { renderFnList(); renderSeqList(); renderConicList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
+    if (!had) { renderConicList(); renderXformList(); updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
+    else { renderFnList(); renderSeqList(); renderConicList(); renderXformList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
   }
   init();
 
@@ -2468,9 +2921,12 @@
         measures: showMeasures,
         curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; }),
         conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
-        loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; })
+        loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),
+        xforms: scene.items.filter(function (i) { return i.kind === 'xform'; }).map(function (i) { return { id: i.id, mode: i.mode, angle: i.angle, k: i.k, a: i.a, b: i.b, line: i.line, center: i.center }; }),
+        three: mode3d ? { shape: three.shape, yaw: three.yaw, pitch: three.pitch, zoom: three.zoom, auto: three.auto } : null
       };
     },
+    set3D: function (on) { if (on) enter3D(); else exit3D(); },
     addFunction: addFunction,
     addSequence: addSequence,
     setTool: setTool,

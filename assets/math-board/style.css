@@ -11,6 +11,8 @@
   --math: "Cambria Math", "STIX Two Math", "Segoe UI", "Microsoft YaHei UI", serif;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+[hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: var(--font); color: var(--ink); background: #eef2f9;
@@ -85,6 +87,37 @@ body.tool-move #cv { cursor: default; }
 }
 .pdot:active { transform: scale(0.9); }
 .pdot.cur { box-shadow: 0 0 0 2px var(--blue); }
+
+/* transform & 3D mode bars */
+#xformBar, #threeBar {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 23;
+  display: flex; align-items: center; gap: 6px; padding: 5px 9px; max-width: calc(100% - 24px);
+  background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 12.5px; color: #334155;
+}
+#xformBar::-webkit-scrollbar, #threeBar::-webkit-scrollbar { display: none; }
+#threeBar { left: 12px; transform: none; }
+#threeBar b { font-size: 12.5px; font-weight: 800; color: #1e293b; }
+.xmode { display: flex; align-items: center; gap: 2px; }
+.xm {
+  flex: none; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+  color: #475569; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.xm.active, .xm.on { background: var(--blue); color: #fff; box-shadow: 0 3px 8px rgba(47, 107, 255, 0.3); }
+.xparam { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #475569; }
+.xparam input, #threeBar input {
+  width: 56px; height: 28px; border-radius: 8px; border: 1px solid rgba(15, 23, 42, 0.14);
+  padding: 0 5px; font-size: 12.5px; font-family: var(--math); color: var(--ink); background: #fff;
+  outline: none; user-select: text; -webkit-user-select: text;
+}
+.xparam input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.14); }
+.xftip { font-size: 12px; color: #64748b; font-weight: 600; padding-right: 3px; }
+.threeSep { flex: none; width: 1px; height: 18px; background: rgba(15, 23, 42, 0.12); }
+#threeBtn.on { background: var(--blue); color: #fff; box-shadow: 0 6px 14px rgba(47, 107, 255, 0.3); }
+body.mode-3d #palette, body.mode-3d #hint, body.mode-3d #empty { display: none !important; }
+body.mode-3d #cv { cursor: grab; }
+body.mode-3d #cv:active { cursor: grabbing; }
 
 /* hint pill */
 #hint {
