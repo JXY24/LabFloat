@@ -1,13 +1,14 @@
-# LabFloat · 实验浮窗（v1.3.1）
+# LabFloat · 实验浮窗（v1.4.0）
 
 悬浮在 WPS 演示、WPS 文字、PDF 等任意窗口之上的离线 HTML 虚拟实验室工具。面向班级教学电脑设计：免安装、免管理员、离线可用，支持鼠标与希沃等触控大屏。  
 V1.2 起**首次使用必须先选择任教学科**，应用会按学科把 PhET 官方 HTML5 互动模拟直接导入为内置在线实验（共 106 个，中文界面，按物理 / 化学 / 生物 / 数学 / 地球科学分类）。  
 V1.3 面向真实课堂与低配电脑升级：**图标态不加载实验（更省内存）与「省内存」模式、双屏/扩展屏切换与召回、PhET 离线缓存、课堂清单与快捷键、知识点别名搜索、整库备份恢复、触控友好模式、位置锁定、相对资源导入提示**。  
-V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运输方式」（输入整句即可命中），并更新发布包。
+V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运输方式」（输入整句即可命中），并更新发布包。  
+V1.4 面向高中数学课堂新增内置**「数学画板」**组件（数学学科下与实验库同级）：手绘规整、函数/数列/递推数列与极限线、曲线点、标注/改色/导出 PNG、动态几何、手绘椭圆、轨迹、圆锥曲线（焦点+准线+离心率）、变换（平移/轴对称/旋转/位似）、3D 视图、文字批注、角度与关系标记、投影大字号、多场景与 `.json` 场景文件、函数模板九宫格与**离线手写识别函数**；整库备份现已包含画板场景。
 
 源码仓库：<https://github.com/JXY24/LabFloat>　·　许可证：[MIT](LICENSE)　·　PhET 互动模拟由 [PhET Interactive Simulations, University of Colorado Boulder](https://phet.colorado.edu) 提供（CC BY-NC 4.0）
 
-**下载免安装包**：[GitHub Releases · v1.3.1](https://github.com/JXY24/LabFloat/releases/tag/v1.3.1) — 包含目录版 ZIP（推荐）与单文件 Portable EXE 及 SHA-256 校验值。
+**下载免安装包**：[GitHub Releases](https://github.com/JXY24/LabFloat/releases) — `LabFloat-1.4.0-win-x64.zip`（目录版，推荐）与 `LabFloat-1.4.0-Portable.exe`（单文件便携版）；历史版本见 [v1.3.1](https://github.com/JXY24/LabFloat/releases/tag/v1.3.1)。
 
 **宣发视频（v3.1，64 秒 · 1080p）**：[下载 MP4](https://github.com/JXY24/LabFloat/releases/download/v1.3.1/LabFloat-Promo-1080p.mp4)　·　[分镜与旁白](docs/promo/LabFloat-Promo-script.md)　·　[产品价值梳理](docs/promo/LabFloat-Promo-Brief.md)
 
@@ -31,13 +32,13 @@ V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运�
 
 ## 一、交付物
 
-下表为本机打包产物（`test/fixtures/` 中的个人教学课件不随 Git 仓库分发）。可直接从 [GitHub Releases](https://github.com/JXY24/LabFloat/releases/tag/v1.3.1) 下载附件，或克隆源码后执行 `npm run pack` 生成同样的免安装包：
+下表为本机打包产物（`test/fixtures/` 中的个人教学课件不随 Git 仓库分发）。可直接从 [GitHub Releases](https://github.com/JXY24/LabFloat/releases) 下载附件，或克隆源码后执行 `npm run pack` 生成同样的免安装包：
 
 | 文件 | 大小 | 说明 |
 | --- | ---: | --- |
-| `dist/LabFloat-1.3.1-win-x64.zip` | 约 152 MB | **主推**。免安装目录版，解压后直接运行 `LabFloat.exe`，启动快，最稳定 |
-| `dist/LabFloat-1.3.1-Portable.exe` | 约 106 MB | 单文件便携版，双击即用；首次启动需解压到临时目录，稍慢 |
-| `dist/win-unpacked/` | 约 360 MB | 未压缩的目录版（与 ZIP 内容一致） |
+| `dist/LabFloat-1.4.0-win-x64.zip` | 约 161 MB | **主推**。免安装目录版，解压后直接运行 `LabFloat.exe`，启动快，最稳定 |
+| `dist/LabFloat-1.4.0-Portable.exe` | 约 114 MB | 单文件便携版，双击即用；首次启动需解压到临时目录，稍慢 |
+| `dist/win-unpacked/` | 约 381 MB | 未压缩的目录版（与 ZIP 内容一致；含 `resources/math-board/vendor` 离线手写识别引擎与模型约 21 MB） |
 | `README.md` | — | 本说明 |
 
 系统要求：Windows 10 22H2 / Windows 11 x64，4 GB 以上内存。不支持 Windows 7、32 位系统与 macOS。  
@@ -47,7 +48,7 @@ V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运�
 
 ### 1. 首次使用：先选学科
 
-1. 解压 `LabFloat-1.3.1-win-x64.zip` 到固定目录（如 `D:\Tools\LabFloat\`），双击 `LabFloat.exe`。
+1. 解压 `LabFloat-1.4.0-win-x64.zip` 到固定目录（如 `D:\Tools\LabFloat\`），双击 `LabFloat.exe`。
 2. 首次启动会自动展开面板并弹出**「先选择你的任教学科」**（必须选择，按 Esc 或点击空白处不会关闭）：物理（56 个 PhET 实验）、化学（30）、生物（8）、数学（43）、地球科学（19）。
    - 计数为 PhET 官方学科标签命中数，同一模拟可能同时属于多个学科（例如「密度」同时属于物理/化学/生物/地球科学）。
    - 选择某一学科后，该学科对应的 PhET 中文 HTML5 模拟会直接导入实验库，作为**内置在线链接**（`sourceType=url`、`builtin=phet`），并自动按学科归类；随后自动打开实验库并筛选到该学科。
@@ -225,7 +226,18 @@ V1.3.1 为「膜转运」补充教材章节式搜索别名「物质的跨膜运�
 - **签名**：未签名，其他电脑首次运行可能弹 SmartScreen。
 - **暂未包含**：实验缩略图、实验自定义排序、多标签同时运行多个实验、自动更新、非中文界面、完整教材章节树（当前为学科 + 知识点别名搜索）。
 
-## 六、验证记录（v1.3.1）
+## 六、验证记录（v1.4.0）
+
+> 测试环境：Windows 11 25H2，Node 22，Electron 45.8.2。v1.4.0 新增内容全部位于数学画板（`assets/math-board/`）及数学学科组件入口；PhET、窗口与 WPS/PDF 相关逻辑未改。
+
+| 测试 | 结果 | 说明 |
+| --- | --- | --- |
+| 数学画板 Electron 实测（单元/功能回归） | **通过** | `unit 23/23`、`functional 29/29`；画板专项临时脚本 `verify-math-component / p1 / p1b / p2 / p2b / p3 / p4 / p5 / fnkeypad / handwriting` 全部通过，控制台错误 0：组件化（库不含画板、顶栏同级入口、双向切换、旧库迁出）、曲线点/标注/改色/导出 PNG、椭圆/递推/极限线、轨迹/圆锥曲线、变换/3D、文字批注/角度/关系标记/投影、多场景/场景文件/整库备份含画板、课堂优化、函数模板九宫格、手写识别（鼠标写 `2+x`→`2+x`、分数 `1/x`→`\frac{1}{x}`→`((1)/(x))`，LaTeX 转换 16 例） |
+| 目录版打包冒烟 `test/packaged-smoke.js` | **通过** | 启动 `dist/win-unpacked/LabFloat.exe` v1.4.0：首次选学科 → 内置链接导入、`resources/phet-sims.json`、示例实验加载与交互、开机启动项注册/注销与清理、打包版导出实验包 |
+| 打包版手写实测（临时脚本） | **通过** | 打包版 v1.4.0 内置 `resources/math-board/vendor`（模型 + ORT WASM）；数学学科 → 数学画板 → 手写输入 → 离线引擎就绪 → 鼠标书写 `2+x` 识别为 `2 + x` → `2+x` 并生成函数，耗时约 0.43 s，控制台错误 0 |
+| 单文件 Portable 冒烟 `test/portable-smoke.js` | **通过** | 启动 `LabFloat-1.4.0-Portable.exe`，初始化数据目录并写入示例实验 |
+
+## 六、验证记录（v1.3.1，历史）
 
 > 测试环境：Windows 11 25H2，1920×1080 @100%，Node 22，测试机安装 `E:\WPS Office\12.1.0.30321`，可联网访问 `phet.colorado.edu`。
 > v1.3.1 改动范围：仅 PhET 知识别名数据（`scripts/phet-keywords.js`、`assets/phet-sims.json`）、版本号与文档/打包产物；界面、窗口与加载逻辑未改。
