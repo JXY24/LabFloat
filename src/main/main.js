@@ -177,6 +177,24 @@ function activeComponent() {
   if (store.state.subject !== MATH_BOARD_SUBJECT || !mathBoardAvailable()) return 'lab';
   return 'math-board';
 }
+function boardScenesFile() { return path.join(DATA_DIR, 'math-board-scenes.json'); }
+function readBoardScenesMirror() {
+  try {
+    const f = boardScenesFile();
+    if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8');
+  } catch (_) { /* ignore */ }
+  return '';
+}
+function writeBoardScenesMirror(json) {
+  try {
+    if (typeof json !== 'string' || !json || json.length > 8 * 1024 * 1024) return false;
+    fs.writeFileSync(boardScenesFile(), json, 'utf8');
+    return true;
+  } catch (err) {
+    console.error('[LabFloat] Failed to save math board scenes mirror:', err.message);
+    return false;
+  }
+}
 
 function runtimeIconPath() {
   const p = resourcePath('icon.ico');
@@ -1381,6 +1399,7 @@ function setupIpc() {
     let dest = res.filePath;
     if (path.extname(dest).toLowerCase() !== '.labbackup') dest += '.labbackup';
     try {
+      const mirror = readBoardScenesMirror();
       const out = library.exportBackup(dest, {
         subject: store.state.subject,
         phetImportedSubjects: store.state.phetImportedSubjects.slice(),
@@ -1390,8 +1409,8 @@ function setupIpc() {
         lowMemory: store.state.lowMemory,
         iconOpacity: store.state.iconOpacity,
         panelOpacity: store.state.panelOpacity,
-      });
-      return { ok: true, path: out.path, count: out.count, bytes: out.bytes };
+      }, mirror ? { 'math-board.json': Buffer.from(mirror, 'utf8') } : null);
+      return { ok: true, path: out.path, count: out.count, bytes: out.bytes, boardScenes: !!mirror };
     } catch (err) {
       return { ok: false, error: friendlyImportError(err) };
     }
@@ -1412,6 +1431,12 @@ function setupIpc() {
     if (res.canceled || !res.filePaths.length) return { canceled: true };
     try {
       const out = library.importBackup(res.filePaths[0]);
+      let boardRestored = false;
+      if (out && typeof out.boardScenes === 'string' && out.boardScenes) {
+        writeBoardScenesMirror(out.boardScenes);
+        boardRestored = true;
+        if (win && !win.isDestroyed()) win.webContents.send('board:scenes-restored', out.boardScenes);
+      }
       const settings = out.settings && typeof out.settings === 'object' ? out.settings : {};
       const importedSubjects = Array.isArray(settings.phetImportedSubjects)
         ? settings.phetImportedSubjects.filter((k) => SUBJECT_KEYS.includes(k))
@@ -1429,7 +1454,7 @@ function setupIpc() {
       store.touch();
       registerFavoriteHotkeys();
       broadcast();
-      return { ok: true, added: out.added, skipped: out.skipped };
+      return { ok: true, added: out.added, skipped: out.skipped, boardScenes: boardRestored };
     } catch (err) {
       return { ok: false, error: friendlyImportError(err) };
     }
@@ -1606,6 +1631,49 @@ function setupIpc() {
     } catch (err) {
       return { ok: false, error: `无法保存图片：${err.message}` };
     }
+  });
+
+  handle('app:setBoardScenes', (json) => ({ ok: writeBoardScenesMirror(json) }));
+  handle('app:getBoardScenes', () => ({ ok: true, data: readBoardScenesMirror() }));
+  handle('app:saveSceneFile', async (payload) => {
+    if (!win || win.isDestroyed()) return { ok: false, error: '窗口不可用' };
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const name = String(p.name || '数学画板场景').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '数学画板场景';
+    if (typeof p.content !== 'string' || !p.content) return { ok: false, error: '场景内容为空' };
+    if (p.content.length > 6 * 1024 * 1024) return { ok: false, error: '场景文件过大' };
+    let res;
+    try {
+      res = await dialog.showSaveDialog(win, {
+        title: '保存数学画板场景文件',
+        defaultPath: path.join(app.getPath('documents'), `数学画板-${name}.json`),
+        filters: [{ name: '数学画板场景', extensions: ['json'] }],
+      });
+    } catch (err) { return { ok: false, error: `无法打开保存窗口：${err.message}` }; }
+    if (res.canceled || !res.filePath) return { canceled: true };
+    let dest = res.filePath;
+    if (path.extname(dest).toLowerCase() !== '.json') dest += '.json';
+    try {
+      fs.writeFileSync(dest, p.content, 'utf8');
+      return { ok: true, path: dest, name: path.basename(dest) };
+    } catch (err) { return { ok: false, error: `无法保存场景：${err.message}` }; }
+  });
+  handle('app:openSceneFile', async () => {
+    if (!win || win.isDestroyed()) return { ok: false, error: '窗口不可用' };
+    let res;
+    try {
+      res = await dialog.showOpenDialog(win, {
+        title: '打开数学画板场景文件',
+        properties: ['openFile'],
+        filters: [{ name: '数学画板场景', extensions: ['json'] }],
+      });
+    } catch (err) { return { ok: false, error: `无法打开选择窗口：${err.message}` }; }
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+    try {
+      const fp = res.filePaths[0];
+      const st = fs.statSync(fp);
+      if (!st.isFile() || st.size > 6 * 1024 * 1024) return { ok: false, error: '场景文件过大或不可读' };
+      return { ok: true, content: fs.readFileSync(fp, 'utf8'), name: path.basename(fp) };
+    } catch (err) { return { ok: false, error: `无法读取场景：${err.message}` }; }
   });
 
   handle('settings:setTopmost', (flag) => setTopmost(flag));

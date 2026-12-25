@@ -23,6 +23,7 @@
       <button class="hbtn" id="clearBtn" type="button" title="清空画板">清空</button>
       <button class="hbtn" id="measureBtn" type="button" title="显示所有图形的长度 / 半径 / 面积">标注</button>
       <button class="hbtn" id="labelBtn" type="button" title="显示 / 隐藏点的字母标签（A、B、C…）">字母</button>
+      <button class="hbtn" id="projBtn" type="button" title="投影大字号：放大网格刻度、点径、线宽与标注">投影</button>
       <button class="hbtn" id="exportBtn" type="button" title="导出当前画板为 PNG 图片">导出</button>
       <button class="hbtn primary" id="panelBtn" type="button" title="函数、数列与圆锥曲线">函数 / 曲线</button>
     </div>
@@ -40,6 +41,29 @@
     <div id="toast"><span id="toastText"></span><button id="toastAct" type="button" hidden></button></div>
 
     <div id="palette" aria-label="选中对象颜色" hidden></div>
+
+    <div id="sceneTabs" role="tablist" aria-label="画板场景">
+      <div id="sceneList" class="scene-list"></div>
+      <button id="sceneAdd" type="button" title="新建场景">＋</button>
+      <button id="sceneRename" type="button" title="重命名当前场景">✎</button>
+      <button id="sceneFile" type="button" title="场景文件：保存 .json / 打开 / 删除当前场景">文件 ▾</button>
+      <input id="sceneNameInput" type="text" maxlength="12" placeholder="场景名称，Enter 确定" hidden spellcheck="false" autocomplete="off">
+    </div>
+    <div id="sceneMenu" role="menu" hidden>
+      <button type="button" id="sceneSave">保存场景文件（.json）</button>
+      <button type="button" id="sceneOpen">打开场景文件…</button>
+      <button type="button" id="sceneDel" class="danger">删除当前场景</button>
+    </div>
+
+    <input id="textEditor" type="text" placeholder="输入文字批注，Enter 确定，Esc 取消" hidden spellcheck="false" autocomplete="off">
+
+    <div id="markBar" role="group" aria-label="关系标记" hidden>
+      <b>关系标记</b>
+      <button type="button" class="xm active" data-mark="tick">等长（短横）</button>
+      <button type="button" class="xm" data-mark="arrow">平行（箭头）</button>
+      <span class="threeSep"></span>
+      <span class="xftip">点线段 / 直线添加标记，再点循环 1 → 2 → 取消</span>
+    </div>
 
     <div id="xformBar" role="group" aria-label="变换类型" hidden>
       <div class="xmode" role="group" aria-label="变换类型">

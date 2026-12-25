@@ -890,7 +890,7 @@ class Library {
   }
 
   /** Export every lab copy plus settings into one .labbackup zip (PhET offline caches are re-downloaded on demand). */
-  exportBackup(rawDest, settings) {
+  exportBackup(rawDest, settings, extras) {
     const dest = path.resolve(rawDest);
     const manifest = {
       kind: BACKUP_KIND,
@@ -930,6 +930,15 @@ class Library {
         }
       };
       walk(root, '');
+    }
+    if (extras && typeof extras === 'object') {
+      for (const key of Object.keys(extras)) {
+        if (!/^[a-z0-9._-]+$/i.test(key)) continue;
+        const val = extras[key];
+        const buf = Buffer.isBuffer(val) ? val : Buffer.from(String(val), 'utf8');
+        if (buf.length > 8 * 1024 * 1024) continue;
+        zip.addFile(key, buf);
+      }
     }
     zip.addFile('backup.json', Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'));
     const tmp = `${dest}.${process.pid}.tmp`;
@@ -988,9 +997,15 @@ class Library {
     }
 
     const filesById = new Map();
+    let boardScenes = '';
     let fileCount = 0;
     let declaredTotal = 0;
     for (const { item, name } of normalized) {
+      if (name === 'math-board.json' && !item.isDirectory) {
+        const raw = item.getData();
+        if (raw.length <= 8 * 1024 * 1024) boardScenes = raw.toString('utf8');
+        continue;
+      }
       if (name === 'backup.json' || !name.startsWith('content/')) continue;
       const rest = name.slice('content/'.length);
       const slash = rest.indexOf('/');
@@ -1095,7 +1110,7 @@ class Library {
     }
     if (added > 0) this.saveMeta();
     const settings = manifest.settings && typeof manifest.settings === 'object' ? manifest.settings : {};
-    return { ok: true, added, skipped, settings, addedIds: addedLabs.map((l) => l.id) };
+    return { ok: true, added, skipped, settings, addedIds: addedLabs.map((l) => l.id), boardScenes };
   }
 
   importDemo(demoDir, opts) {

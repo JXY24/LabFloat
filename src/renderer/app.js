@@ -1736,7 +1736,8 @@
           return;
         }
         const skipped = res.skipped ? `，跳过 ${res.skipped} 个已有实验` : '';
-        showToast(res.added ? `已从整库备份恢复 ${res.added} 个实验${skipped}` : `没有新增实验（${res.skipped} 个已在库中）`, 'success', 4200);
+        const boardNote = res.boardScenes ? '，并恢复数学画板场景' : '';
+        showToast((res.added ? `已从整库备份恢复 ${res.added} 个实验${skipped}` : `没有新增实验（${res.skipped} 个已在库中）`) + boardNote, 'success', 4600);
       } catch (err) {
         showToast('导入整库备份失败，请检查文件是否完整。', 'error', 4600);
       }
@@ -1973,17 +1974,54 @@
       showLoadError('在线实验加载失败，请检查网络连接后点击“重新加载”重试。');
     });
 
-    // 数学画板「导出」：画板 iframe 把 PNG 数据发到宿主，由主进程弹保存框落盘。
+    // 数学画板消息桥：PNG 导出、场景文件保存/打开、场景数据镜像到主进程（供整库备份）。
+    const postToBoard = (payload) => {
+      try {
+        if (dom.frame && dom.frame.contentWindow) dom.frame.contentWindow.postMessage(payload, '*');
+      } catch (_) { /* ignore */ }
+    };
+    api.onBoardScenesRestored?.((json) => {
+      if (typeof json === 'string' && json) postToBoard({ source: 'labfloat-host', type: 'scenes-restore', data: json });
+    });
     window.addEventListener('message', (event) => {
       if (!state.snap || state.snap.component !== 'math-board') return;
       if (!dom.frame || event.source !== dom.frame.contentWindow) return;
       const msg = event.data;
-      if (!msg || msg.source !== 'mathboard' || msg.type !== 'export-png' || typeof msg.dataUrl !== 'string') return;
-      api.savePng(msg.dataUrl).then((res) => {
-        if (!res || res.canceled) return;
-        if (res.ok) showToast(`已导出数学画板图片：${res.name || '数学画板.png'}`, 'success', 3400);
-        else showToast(`导出图片失败：${(res && res.error) || '未知错误'}`, 'error', 4600);
-      }).catch(() => showToast('导出图片失败', 'error', 4600));
+      if (!msg || msg.source !== 'mathboard') return;
+      if (msg.type === 'export-png' && typeof msg.dataUrl === 'string') {
+        api.savePng(msg.dataUrl).then((res) => {
+          if (!res || res.canceled) return;
+          if (res.ok) showToast(`已导出数学画板图片：${res.name || '数学画板.png'}`, 'success', 3400);
+          else showToast(`导出图片失败：${(res && res.error) || '未知错误'}`, 'error', 4600);
+        }).catch(() => showToast('导出图片失败', 'error', 4600));
+        return;
+      }
+      if (msg.type === 'scenes-sync' && typeof msg.data === 'string') {
+        api.setBoardScenes(msg.data).catch(() => {});
+        return;
+      }
+      if (msg.type === 'scenes-query') {
+        api.getBoardScenes().then((res) => {
+          if (res && res.ok && res.data) postToBoard({ source: 'labfloat-host', type: 'scenes-mirror', data: res.data });
+        }).catch(() => {});
+        return;
+      }
+      if (msg.type === 'save-scene') {
+        api.saveSceneFile({ name: msg.name || '场景', content: msg.content }).then((res) => {
+          if (!res || res.canceled) return;
+          if (res.ok) showToast(`已保存场景文件：${res.name || '数学画板场景.json'}`, 'success', 3400);
+          else showToast(`保存场景失败：${(res && res.error) || '未知错误'}`, 'error', 4600);
+        }).catch(() => showToast('保存场景失败', 'error', 4600));
+        return;
+      }
+      if (msg.type === 'open-scene') {
+        api.openSceneFile().then((res) => {
+          if (!res || res.canceled) return;
+          if (res.ok && typeof res.content === 'string') postToBoard({ source: 'labfloat-host', type: 'scene-file', content: res.content, name: res.name || '导入场景' });
+          else showToast(`打开场景失败：${(res && res.error) || '未知错误'}`, 'error', 4600);
+        }).catch(() => showToast('打开场景失败', 'error', 4600));
+        return;
+      }
     });
 
     api.getSnapshot().then((snapshot) => {

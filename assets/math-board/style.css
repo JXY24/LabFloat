@@ -180,6 +180,28 @@ body.touch-board .xparam input { height: 34px; }
 }
 body.tool-menu-open #hint { display: none; }
 
+/* text annotation editor, mark bar, projector mode */
+#textEditor {
+  position: absolute; left: 0; top: 0; z-index: 45; width: 240px; height: 38px; padding: 0 10px;
+  border: 2px solid var(--blue); border-radius: 10px; background: #fff; color: var(--ink);
+  font-size: 15px; font-family: var(--font); outline: none; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+  user-select: text; -webkit-user-select: text;
+}
+#markBar {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 23;
+  display: flex; align-items: center; gap: 6px; padding: 5px 9px; max-width: calc(100% - 24px);
+  background: rgba(255, 255, 255, 0.95); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 12.5px; color: #334155;
+}
+#markBar::-webkit-scrollbar { display: none; }
+#markBar b { font-size: 12.5px; font-weight: 800; color: #1e293b; }
+body.tool-text #cv { cursor: text; }
+body.tool-mark #cv { cursor: pointer; }
+body.projector #hint { font-size: 14.5px; padding: 8px 18px; }
+body.projector #toast { font-size: 15.5px; }
+body.projector .hbtn, body.projector #viewReset { height: 44px; font-size: 13.5px; }
+body.projector #textEditor { width: 280px; height: 42px; font-size: 17px; }
 /* hint pill */
 #hint {
   position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 18;
@@ -283,3 +305,44 @@ body.has-content #empty { opacity: 0; }
 
 body.mode-3d #viewReset { display: none !important; }
 body.tool-eraser #cv { cursor: cell; }
+
+/* multi-scene tabs & scene file menu */
+#sceneTabs {
+  position: absolute; left: 10px; top: 10px; z-index: 24; display: flex; align-items: center; gap: 4px;
+  padding: 4px 6px; max-width: calc(100% - 20px);
+  background: rgba(255, 255, 255, 0.94); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.scene-list { display: flex; align-items: center; gap: 3px; overflow-x: auto; max-width: min(46vw, 340px); scrollbar-width: none; }
+.scene-list::-webkit-scrollbar { display: none; }
+.scene-tab {
+  flex: none; height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent;
+  color: #475569; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.scene-tab.active { background: var(--blue); color: #fff; box-shadow: 0 3px 8px rgba(47, 107, 255, 0.3); }
+#sceneTabs > button {
+  flex: none; height: 26px; min-width: 26px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06); color: #334155; font-size: 13px; font-weight: 800; cursor: pointer;
+  display: inline-grid; place-items: center;
+}
+#sceneFile { width: auto !important; padding: 0 9px !important; font-size: 12px !important; }
+#sceneNameInput {
+  position: absolute; left: 0; top: 36px; width: 170px; height: 30px; padding: 0 8px; z-index: 46;
+  border: 2px solid var(--blue); border-radius: 9px; background: #fff; color: var(--ink); font-size: 13px;
+  outline: none; user-select: text; -webkit-user-select: text; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+#sceneMenu {
+  position: absolute; left: 10px; top: 50px; z-index: 41; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px; min-width: 172px; background: rgba(255, 255, 255, 0.97); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 14px 34px rgba(15, 23, 42, 0.2);
+}
+#sceneMenu button {
+  border: 0; background: transparent; text-align: left; padding: 8px 10px; border-radius: 8px;
+  font-size: 12.5px; font-weight: 700; color: #334155; cursor: pointer; white-space: nowrap;
+}
+#sceneMenu button:hover { background: rgba(47, 107, 255, 0.08); }
+#sceneMenu button.danger { color: #c2410c; }
+#xformBar, #markBar { top: 12px; max-width: calc(100% - 240px); }
+body.mode-3d #sceneTabs, body.mode-3d #sceneMenu { display: none !important; }
+body.touch-board .scene-tab, body.touch-board #sceneTabs > button { height: 32px; font-size: 13px; }
+body.touch-board #sceneTabs > button { min-width: 32px; }

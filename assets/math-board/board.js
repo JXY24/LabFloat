@@ -15,6 +15,8 @@
   var eo = function (t) { return 1 - Math.pow(1 - t, 3); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
   function fnum(v) { return String(Math.round(v * 100) / 100); }
+  function fs(n) { return Math.round(n * (projectorMode ? 1.35 : 1) * 10) / 10; }
+  function lw(n) { return n * (projectorMode ? 1.3 : 1); }
   function rgba(hex, a) {
     var s = String(hex || '#2f6bff').replace('#', '');
     if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
@@ -49,6 +51,11 @@
   try { showMeasures = localStorage.getItem(MEASURE_KEY) === '1'; } catch (_) {}
   var showLabels = true;
   try { if (localStorage.getItem(LABEL_KEY) === '0') showLabels = false; } catch (_) {}
+  var PROJ_KEY = 'labfloat.mathboard.projector';
+  var projectorMode = false;
+  try { if (localStorage.getItem(PROJ_KEY) === '1') projectorMode = true; } catch (_) {}
+  var markMode = 'tick';
+  var textEdit = null, textDrag = null;
 
   /* ============================== state ============================== */
   var scene = { items: [], funcs: [], seqs: [], nextId: 1, map: new Map() };
@@ -64,7 +71,7 @@
   var clearArmedUntil = 0, clearTimer = 0;
   var toolMenuOpen = false;
   var toastActFn = null;
-  var KEY_TOOLS = { v: 'move', p: 'pen', e: 'eraser', t: 'point', s: 'segment', l: 'line', c: 'circle', g: 'polygon' };
+  var KEY_TOOLS = { v: 'move', p: 'pen', e: 'eraser', t: 'point', s: 'segment', l: 'line', c: 'circle', g: 'polygon', a: 'angle', k: 'mark', n: 'text' };
   var TOOL_MENU = [
     { tool: 'midpoint', name: '中点', desc: '点一条线段，或依次点两个点' },
     { tool: 'intersect', name: '交点', desc: '依次点两个对象（线 / 线段 / 圆 / 椭圆）' },
@@ -72,7 +79,10 @@
     { tool: 'para', name: '平行线', desc: '先点一条线，再点一个点' },
     { tool: 'xform', name: '变换', desc: '平移 / 轴对称 / 旋转 / 位似' },
     { tool: 'conic', name: '圆锥曲线', desc: '焦点 + 准线 + 离心率 e' },
-    { tool: 'locus', name: '轨迹', desc: '动点随驱动点滑动留下的轨迹' }
+    { tool: 'locus', name: '轨迹', desc: '动点随驱动点滑动留下的轨迹' },
+    { tool: 'angle', name: '角度测量', desc: '依次点边点、顶点、边点；90° 自动画直角标记' },
+    { tool: 'mark', name: '关系标记', desc: '等长短横 / 平行箭头（点线段或直线循环 1→2→取消）' },
+    { tool: 'text', name: '文字批注', desc: '点画布放置文字，Enter 确定；可拖动、改色、删除' }
   ];
   var hist = [], future = [];
   var fx = null;
@@ -321,6 +331,33 @@
   function ellipsePoint(g, t) {
     var ct = Math.cos(t), st = Math.sin(t);
     return { x: g.c.x + g.a * ct * g.ux - g.b * st * g.uy, y: g.c.y + g.a * ct * g.uy + g.b * st * g.ux };
+  }
+  function angleGeom(it) {
+    if (!it || it.kind !== 'angle') return null;
+    var A = ptOf(it.a), B = ptOf(it.b), C = ptOf(it.c);
+    if (!A || !B || !C) return null;
+    var v1 = { x: A.x - B.x, y: A.y - B.y }, v2 = { x: C.x - B.x, y: C.y - B.y };
+    var l1 = Math.hypot(v1.x, v1.y), l2 = Math.hypot(v2.x, v2.y);
+    if (l1 < 1e-9 || l2 < 1e-9) return null;
+    var u1 = { x: v1.x / l1, y: v1.y / l1 }, u2 = { x: v2.x / l2, y: v2.y / l2 };
+    var ang = Math.acos(clamp(u1.x * u2.x + u1.y * u2.y, -1, 1));
+    return { A: A, B: B, C: C, ang: ang, u1: u1, u2: u2 };
+  }
+  function textFontSize(it) { return (Number(it.size) || 18) * (projectorMode ? 1.2 : 1); }
+  function textBox(it) {
+    var sp = toScreen({ x: it.x, y: it.y });
+    ctx.font = '700 ' + textFontSize(it) + 'px "Microsoft YaHei UI", "Segoe UI", sans-serif';
+    var w = ctx.measureText(String(it.text || '')).width;
+    return { x: sp.x, y: sp.y, w: w, h: textFontSize(it) * 1.25 };
+  }
+  function hitText(s) {
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (it.kind !== 'text') continue;
+      var b = textBox(it);
+      if (s.x >= b.x - 8 && s.x <= b.x + b.w + 8 && s.y >= b.y - 6 && s.y <= b.y + b.h + 6) return it;
+    }
+    return null;
   }
 
   /* ---------- conic: focus + directrix + eccentricity e ---------- */
@@ -588,6 +625,7 @@
     if (it.kind === 'polygon') return it.pts.slice();
     if (it.kind === 'locus') return [it.point, it.driver];
     if (it.kind === 'conic') return [it.focus, it.dir];
+    if (it.kind === 'angle') return [it.a, it.b, it.c];
     return [];
   }
   function lineCircle(g, c) {
@@ -813,6 +851,28 @@
       }
       return bestC;
     }
+    if (it.kind === 'angle') {
+      var ag = angleGeom(it); if (!ag) return Infinity;
+      var sv = toScreen(ag.B), R = lw(30);
+      var a1 = Math.atan2(-ag.u1.y, ag.u1.x), a2 = Math.atan2(-ag.u2.y, ag.u2.x);
+      var dif = a2 - a1;
+      while (dif > Math.PI) dif -= Math.PI * 2;
+      while (dif < -Math.PI) dif += Math.PI * 2;
+      var bestA = Infinity, prevA = null;
+      for (var kk = 0; kk <= 12; kk++) {
+        var tt = a1 + dif * kk / 12;
+        var pp = { x: sv.x + Math.cos(tt) * R, y: sv.y + Math.sin(tt) * R };
+        if (prevA) { var da = distPointSeg(s, prevA, pp); if (da < bestA) bestA = da; }
+        prevA = pp;
+      }
+      return bestA;
+    }
+    if (it.kind === 'text') {
+      var tb = textBox(it);
+      var ddx = Math.max(tb.x - s.x, 0, s.x - (tb.x + tb.w));
+      var ddy = Math.max(tb.y - s.y, 0, s.y - (tb.y + tb.h));
+      return Math.hypot(ddx, ddy);
+    }
     if (it.kind === 'ink') {
       var b2 = Infinity;
       for (var k = 1; k < it.pts.length; k++) {
@@ -936,18 +996,176 @@
     $('#redoBtn').disabled = !future.length;
   }
   var saveTimer = 0;
+  var saveTimer = 0;
+  var SCENES_KEY = 'labfloat.mathboard.scenes.v1';
+  var scenesDoc = { active: 's1', list: [{ id: 's1', name: '场景 1', data: null }] };
+  var sceneMenuOpen = false;
+  function findScene(id) { for (var i = 0; i < scenesDoc.list.length; i++) if (scenesDoc.list[i].id === id) return scenesDoc.list[i]; return null; }
+  function sceneUid() { return 'sc' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100); }
+  function saveActiveSceneData() {
+    var sc = findScene(scenesDoc.active);
+    if (sc) { try { sc.data = serializable(); } catch (_) {} }
+  }
+  function syncScenesToHost() {
+    if (!(window.parent && window.parent !== window)) return;
+    try { window.parent.postMessage({ source: 'mathboard', type: 'scenes-sync', data: JSON.stringify(scenesDoc) }, '*'); } catch (_) {}
+  }
   function persist() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      try { localStorage.setItem(LS_KEY, JSON.stringify(serializable())); } catch (_) {}
+      try { saveActiveSceneData(); localStorage.setItem(SCENES_KEY, JSON.stringify(scenesDoc)); } catch (_) {}
+      syncScenesToHost();
     }, 140);
   }
-  function loadSaved() {
-    try {
-      var raw = localStorage.getItem(LS_KEY);
-      if (raw) { applySerialized(JSON.parse(raw)); return true; }
-    } catch (_) {}
-    return false;
+  function applyBlankScene() {
+    scene.items = []; scene.funcs = []; scene.seqs = []; scene.nextId = 1; scene.map = new Map();
+    view.cx = 0; view.cy = 0; view.scale = 64;
+    selection = null; pending.points = []; pending.objs = []; pending.xf = null;
+    fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null;
+    hist = []; future = [];
+    if (textEdit) cancelTextEditor();
+    renderFnList(); renderSeqList(); renderConicList(); renderXformList();
+    updateEmpty(); updateDelBtn(); updateHistBtns();
+    schedule();
+  }
+  function switchScene(id) {
+    if (!id || id === scenesDoc.active) return;
+    var sc = findScene(id); if (!sc) return;
+    saveActiveSceneData();
+    scenesDoc.active = id;
+    hist = []; future = [];
+    if (textEdit) cancelTextEditor();
+    if (sc.data) applySerialized(sc.data); else applyBlankScene();
+    renderSceneTabs(); updateHint(); updateDelBtn(); schedule(); persist();
+  }
+  function addScene(data, name) {
+    saveActiveSceneData();
+    var n = scenesDoc.list.length + 1;
+    var sc = { id: sceneUid(), name: String(name || ('场景 ' + n)).slice(0, 12), data: data || null };
+    scenesDoc.list.push(sc);
+    scenesDoc.active = sc.id;
+    hist = []; future = [];
+    if (textEdit) cancelTextEditor();
+    if (sc.data) applySerialized(sc.data); else applyBlankScene();
+    renderSceneTabs(); updateHint(); schedule(); persist();
+    return sc;
+  }
+  function deleteActiveScene() {
+    if (scenesDoc.list.length <= 1) { toast('至少保留一个场景', 1300); return; }
+    var idx = 0;
+    for (var i = 0; i < scenesDoc.list.length; i++) if (scenesDoc.list[i].id === scenesDoc.active) { idx = i; break; }
+    scenesDoc.list.splice(idx, 1);
+    var next = scenesDoc.list[Math.max(0, idx - 1)];
+    scenesDoc.active = next.id;
+    hist = []; future = [];
+    if (next.data) applySerialized(next.data); else applyBlankScene();
+    renderSceneTabs(); updateHint(); schedule(); persist();
+    toast('已删除当前场景', 1300);
+  }
+  function renameActiveScene(name) {
+    var v = String(name || '').trim().slice(0, 12);
+    var sc = findScene(scenesDoc.active);
+    if (sc && v) { sc.name = v; saveActiveSceneData(); persist(); renderSceneTabs(); }
+  }
+  function renderSceneTabs() {
+    var list = $('#sceneList'); if (!list) return;
+    list.textContent = '';
+    scenesDoc.list.forEach(function (sc) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'scene-tab' + (sc.id === scenesDoc.active ? ' active' : '');
+      b.dataset.scene = sc.id; b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', sc.id === scenesDoc.active ? 'true' : 'false');
+      b.textContent = sc.name; b.title = sc.name + '（点击切换）';
+      b.addEventListener('click', function () { closeSceneMenu(); switchScene(sc.id); });
+      list.appendChild(b);
+    });
+  }
+  function closeSceneMenu() { if (!sceneMenuOpen) return; sceneMenuOpen = false; var m = $('#sceneMenu'); if (m) m.hidden = true; }
+  function saveSceneFile() {
+    saveActiveSceneData();
+    var sc = findScene(scenesDoc.active);
+    var payload = { format: 'labfloat-mathboard-scene', version: 1, name: (sc ? sc.name : '场景'), scene: serializable() };
+    var content = JSON.stringify(payload);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ source: 'mathboard', type: 'save-scene', name: payload.name, content: content }, '*');
+      toast('正在保存场景文件…', 1200);
+    } else {
+      var blob = new Blob([content], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = payload.name + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('已下载场景文件', 1300);
+    }
+  }
+  function requestOpenSceneFile() {
+    if (window.parent && window.parent !== window) window.parent.postMessage({ source: 'mathboard', type: 'open-scene' }, '*');
+    else toast('请在 LabFloat 数学画板组件中打开场景文件', 1800);
+  }
+  function importSceneJson(content, fallbackName) {
+    var obj = null;
+    try { obj = JSON.parse(content); } catch (_) { toast('场景文件不是有效的 JSON', 1900); return false; }
+    var data = null, name = String(fallbackName || '导入场景').replace(/\.json$/i, '');
+    if (obj && obj.format === 'labfloat-mathboard-scene' && obj.scene) { data = obj.scene; name = String(obj.name || name).slice(0, 12); }
+    else if (obj && (Array.isArray(obj.items) || Array.isArray(obj.funcs) || Array.isArray(obj.seqs))) { data = obj; }
+    if (!data) { toast('不是可识别的数学画板场景文件', 1900); return false; }
+    var sc = addScene(data, name);
+    toast('已打开场景：' + sc.name, 1700);
+    return true;
+  }
+  function mergeImportedScenes(jsonStr) {
+    if (!jsonStr) return;
+    var doc = null;
+    try { doc = JSON.parse(jsonStr); } catch (_) { return; }
+    if (!doc || !Array.isArray(doc.list) || !doc.list.length) return;
+    var localHasData = false;
+    scenesDoc.list.forEach(function (sc) {
+      var d = sc.data;
+      if (d && ((d.items && d.items.length) || (d.funcs && d.funcs.length) || (d.seqs && d.seqs.length))) localHasData = true;
+    });
+    var onlyBlank = scenesDoc.list.length === 1 && !localHasData;
+    if (onlyBlank) {
+      var first = null;
+      doc.list.forEach(function (sc) { if (!first && sc && sc.id) first = sc; });
+      if (first) {
+        scenesDoc.list = doc.list.filter(function (sc) { return sc && sc.id; }).map(function (sc) { return { id: String(sc.id), name: String(sc.name || '场景').slice(0, 12), data: sc.data || null }; });
+        scenesDoc.active = scenesDoc.list.some(function (x) { return x.id === doc.active; }) ? doc.active : scenesDoc.list[0].id;
+        var cur = findScene(scenesDoc.active);
+        hist = []; future = [];
+        if (cur && cur.data) applySerialized(cur.data); else applyBlankScene();
+        renderSceneTabs(); persist();
+        return;
+      }
+    }
+    var added = 0;
+    doc.list.forEach(function (sc) {
+      if (!sc || !sc.id || findScene(sc.id)) return;
+      scenesDoc.list.push({ id: String(sc.id), name: String(sc.name || '场景').slice(0, 12), data: sc.data || null });
+      added++;
+    });
+    if (added) { renderSceneTabs(); persist(); }
+  }
+  function loadScenes() {
+    var doc = null;
+    try { var raw = localStorage.getItem(SCENES_KEY); if (raw) doc = JSON.parse(raw); } catch (_) {}
+    if (doc && Array.isArray(doc.list) && doc.list.length) {
+      scenesDoc = {
+        active: String(doc.active || doc.list[0].id),
+        list: doc.list.filter(function (sc) { return sc && sc.id; }).map(function (sc) { return { id: String(sc.id), name: String(sc.name || '场景').slice(0, 12), data: sc.data || null }; })
+      };
+      if (!scenesDoc.list.length) scenesDoc.list = [{ id: 's1', name: '场景 1', data: null }];
+      if (!findScene(scenesDoc.active)) scenesDoc.active = scenesDoc.list[0].id;
+    } else {
+      var legacy = null;
+      try { var lr = localStorage.getItem(LS_KEY); if (lr) legacy = JSON.parse(lr); } catch (_) {}
+      scenesDoc = { active: 's1', list: [{ id: 's1', name: '场景 1', data: legacy }] };
+    }
+    var cur = findScene(scenesDoc.active);
+    if (cur && cur.data) applySerialized(cur.data); else applyBlankScene();
+    renderSceneTabs();
+    saveActiveSceneData(); // refresh active data in doc
+    if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ source: 'mathboard', type: 'scenes-query' }, '*'); } catch (_) {}
+    }
+    syncScenesToHost();
   }
 
   /* ============================== rendering ============================== */
@@ -998,14 +1216,14 @@
     ctx.strokeStyle = 'rgba(47, 107, 255, 0.10)'; ctx.lineWidth = 1; ctx.stroke();
 
     var ax = toScreenX(0), ay = toScreenY(0);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)'; ctx.lineWidth = lw(1.5);
     ctx.beginPath();
     if (ay > -1 && ay < H + 1) { ctx.moveTo(0, Math.round(ay) + 0.5); ctx.lineTo(W, Math.round(ay) + 0.5); }
     if (ax > -1 && ax < W + 1) { ctx.moveTo(Math.round(ax) + 0.5, 0); ctx.lineTo(Math.round(ax) + 0.5, H); }
     ctx.stroke();
 
     var lax = clamp(ax, 34, W - 10), lay = clamp(ay, 16, H - 10);
-    ctx.font = '11px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    ctx.font = fs(11) + 'px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     for (k = Math.ceil(b.x0 / major); k <= Math.floor(b.x1 / major); k++) {
@@ -1047,7 +1265,7 @@
       if (!pen || brk) { ctx.moveTo(sxp, sy); pen = true; } else { ctx.lineTo(sxp, sy); }
       prevY = sy;
     }
-    ctx.strokeStyle = f.color; ctx.lineWidth = 2.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.strokeStyle = f.color; ctx.lineWidth = lw(2.7); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.stroke();
   }
   function computeSeqTerms(f, nMax) {
@@ -1126,7 +1344,7 @@
         var sy = toScreenY(y), sx = toScreenX(n);
         if (sy < -20 || sy > H + 20) continue;
         ctx.beginPath();
-        ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+        ctx.arc(sx, sy, lw(4.2), 0, Math.PI * 2);
         ctx.fillStyle = f.color; ctx.fill();
         ctx.lineWidth = 1.3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
       }
@@ -1189,12 +1407,85 @@
     return map;
   }
   function drawPointLabel(sp, name) {
-    ctx.font = '700 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    var fsz = fs(12), off = projectorMode ? 12 : 9;
+    ctx.font = '700 ' + fsz + 'px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.94)';
-    ctx.strokeText(name, sp.x + 9, sp.y - 9);
+    ctx.lineWidth = lw(3); ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+    ctx.strokeText(name, sp.x + off, sp.y - off);
     ctx.fillStyle = '#1e293b';
-    ctx.fillText(name, sp.x + 9, sp.y - 9);
+    ctx.fillText(name, sp.x + off, sp.y - off);
+  }
+  function drawTextItem(it, sel) {
+    var b = textBox(it);
+    var color = it.color || ACCENT;
+    if (sel) {
+      ctx.fillStyle = rgba(color, 0.08); ctx.fillRect(b.x - 6, b.y - 4, b.w + 12, b.h + 8);
+      ctx.strokeStyle = rgba(color, 0.35); ctx.lineWidth = lw(1.4); ctx.strokeRect(b.x - 6, b.y - 4, b.w + 12, b.h + 8);
+    }
+    ctx.font = '700 ' + textFontSize(it) + 'px "Microsoft YaHei UI", "Segoe UI", sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
+    ctx.lineWidth = lw(3.6); ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+    ctx.strokeText(String(it.text || ''), b.x, b.y);
+    ctx.fillStyle = color;
+    ctx.fillText(String(it.text || ''), b.x, b.y);
+  }
+  function drawAngleItem(it, sel) {
+    var g = angleGeom(it); if (!g) return;
+    var color = it.color || ACCENT;
+    var sv = toScreen(g.B), R = lw(30);
+    var s1 = { x: g.u1.x, y: -g.u1.y }, s2 = { x: g.u2.x, y: -g.u2.y };
+    var right = Math.abs(g.ang - Math.PI / 2) < 0.035;
+    function traceAngle() {
+      ctx.beginPath();
+      if (right) {
+        var p1 = { x: sv.x + s1.x * R, y: sv.y + s1.y * R };
+        var p2 = { x: p1.x + s2.x * R, y: p1.y + s2.y * R };
+        var p3 = { x: sv.x + s2.x * R, y: sv.y + s2.y * R };
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+      } else {
+        var a1 = Math.atan2(s1.y, s1.x), a2 = Math.atan2(s2.y, s2.x);
+        var dif = a2 - a1;
+        while (dif > Math.PI) dif -= Math.PI * 2;
+        while (dif < -Math.PI) dif += Math.PI * 2;
+        ctx.arc(sv.x, sv.y, R, a1, a1 + dif, dif < 0);
+      }
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (sel) { traceAngle(); ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = lw(9); ctx.stroke(); }
+    traceAngle(); ctx.strokeStyle = color; ctx.lineWidth = lw(2.4); ctx.stroke();
+    var deg = Math.round(g.ang * 1800 / Math.PI) / 10;
+    var text = right ? '90°' : (deg + '°');
+    var bx = s1.x + s2.x, by = s1.y + s2.y, bl = Math.hypot(bx, by);
+    if (bl < 0.15) { bx = -s1.y; by = s1.x; bl = 1; }
+    bx /= bl; by /= bl;
+    var lx = sv.x + bx * (R + 18), ly = sv.y + by * (R + 18);
+    drawBadge(text, lx, ly + 11, color, false);
+  }
+  function drawRelMarks(it, ax, ay, bx, by, color) {
+    var mk = it.marks; if (!mk) return;
+    var dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
+    if (L < 26) return;
+    var ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    ctx.strokeStyle = color; ctx.lineWidth = lw(2.2); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (mk.tick > 0) {
+      var cnt = Math.min(3, mk.tick), cx = ax + dx * 0.5, cy = ay + dy * 0.5;
+      for (var n = 0; n < cnt; n++) {
+        var off = (n - (cnt - 1) / 2) * 6.5;
+        var px = cx + ux * off, py = cy + uy * off;
+        ctx.beginPath(); ctx.moveTo(px - nx * 8, py - ny * 8); ctx.lineTo(px + nx * 8, py + ny * 8); ctx.stroke();
+      }
+    }
+    if (mk.arrow > 0) {
+      var cnt2 = Math.min(2, mk.arrow), fr = cnt2 === 1 ? [0.5] : [0.42, 0.58];
+      for (var k = 0; k < fr.length; k++) {
+        var cx2 = ax + dx * fr[k], cy2 = ay + dy * fr[k];
+        ctx.beginPath();
+        ctx.moveTo(cx2 - ux * 5 + nx * 5, cy2 - uy * 5 + ny * 5);
+        ctx.lineTo(cx2 + ux * 5, cy2 + uy * 5);
+        ctx.lineTo(cx2 - ux * 5 - nx * 5, cy2 - uy * 5 - ny * 5);
+        ctx.stroke();
+      }
+    }
   }
   function drawItems() {
     var i, it;
@@ -1205,6 +1496,8 @@
       if (fx && fx.id === it.id) continue;
       var sel = selection === it.id;
       var color = it.color || ACCENT;
+      if (it.kind === 'text') { drawTextItem(it, sel); continue; }
+      if (it.kind === 'angle') { drawAngleItem(it, sel); continue; }
       if (it.kind === 'locus') {
         if (!it.pts || it.pts.length < 2) continue;
         ctx.beginPath();
@@ -1248,10 +1541,14 @@
         traceSeg(a, b);
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
         ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.stroke();
+        var saM = toScreen(a), sbM = toScreen(b);
+        drawRelMarks(it, saM.x, saM.y, sbM.x, sbM.y, color);
       } else if (it.kind === 'line') {
         var g = lineGeom(it); if (!g) continue;
         if (sel) { if (traceLine(g)) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); } }
         if (traceLine(g)) { ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.stroke(); }
+        var clM = clipLineScreen(g);
+        if (clM) drawRelMarks(it, clM[0], clM[1], clM[2], clM[3], color);
       } else if (it.kind === 'polygon') {
         if (!tracePoly(it.pts)) continue;
         ctx.fillStyle = rgba(color, 0.075); ctx.fill();
@@ -1277,10 +1574,10 @@
       var sp2 = toScreen(it);
       var color2 = it.color || ACCENT;
       if (selection === it.id) {
-        ctx.beginPath(); ctx.arc(sp2.x, sp2.y, 12, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(sp2.x, sp2.y, lw(12), 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(47, 107, 255, 0.18)'; ctx.fill();
       }
-      ctx.beginPath(); ctx.arc(sp2.x, sp2.y, it.dep ? 4.8 : 5.4, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(sp2.x, sp2.y, it.dep ? lw(4.8) : lw(5.4), 0, Math.PI * 2);
       if (it.dep) {
         ctx.fillStyle = color2; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -1358,8 +1655,8 @@
     return null;
   }
   function drawBadge(text, ax, ay, color, alignLeft) {
-    ctx.font = '600 11.5px "Segoe UI", "Microsoft YaHei UI", sans-serif';
-    var bw = Math.ceil(ctx.measureText(text).width) + 14, bh = 22;
+    ctx.font = '600 ' + fs(11.5) + 'px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+    var bw = Math.ceil(ctx.measureText(text).width) + 14, bh = Math.round(lw(22));
     var x = alignLeft ? ax : ax - bw / 2;
     var y = ay - bh;
     x = clamp(x, 6, Math.max(6, W - bw - 6));
@@ -1404,8 +1701,9 @@
     if (!an) return;
     var bw = pal.offsetWidth || 280, bh = pal.offsetHeight || 40;
     var x = clamp(an.x - bw / 2, 8, Math.max(8, W - bw - 8));
+    var topSafe = 56;
     var y = an.y - bh - 26;
-    if (y < 58) y = clamp(an.y + 28, 58, Math.max(58, H - bh - 74));
+    if (y < topSafe) y = clamp(an.y + 28, topSafe, Math.max(topSafe, H - bh - 74));
     pal.style.left = Math.round(x) + 'px';
     pal.style.top = Math.round(y) + 'px';
   }
@@ -2117,7 +2415,10 @@
     conic: '先点焦点（空白处会新建点），再点一条直线或线段作为准线',
     locus: '先点轨迹上的动点，再点驱动它的可滑动点',
     xform: '先定义变换：平移向量 / 对称轴 / 中心',
-    eraser: '橡皮擦：按住拖动，整笔擦除笔迹 / 图形 / 点（可选色块与删除按钮改单个）'
+    eraser: '橡皮擦：按住拖动，整笔擦除笔迹 / 图形 / 点（可选色块与删除按钮改单个）',
+    angle: '角度：依次点角的边点、顶点、另一边点（空白处自动新建点）',
+    mark: '关系标记：选上方「等长 / 平行」，再点线段或直线；再点循环 1→2→取消',
+    text: '文字批注：点画布输入文字，Enter 确定；点已有文字可修改'
   };
   function updateXformBar() {
     var bar = $('#xformBar'); if (!bar) return;
@@ -2199,17 +2500,23 @@
     if (it.kind === 'conic') { var cg2 = conicGeom(it); return cg2 ? toScreen(conicVertexWorld(cg2)) : null; }
     if (it.kind === 'locus') return it.pts && it.pts.length ? toScreen(it.pts[Math.floor(it.pts.length / 2)]) : null;
     if (it.kind === 'ink') return it.pts && it.pts.length ? toScreen(it.pts[Math.floor(it.pts.length / 2)]) : null;
+    if (it.kind === 'text') { var tb = textBox(it); return { x: tb.x + tb.w / 2, y: tb.y + tb.h / 2 }; }
+    if (it.kind === 'angle') { var ag2 = angleGeom(it); return ag2 ? toScreen(ag2.B) : null; }
     return null;
   }
   function setTool(t) {
     tool = t; pending.points = []; pending.objs = []; pending.xf = null;
+    if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
     var cls = 'tool-' + t + (scene.items.length + scene.funcs.length + scene.seqs.length ? ' has-content' : '');
     if (document.body.classList.contains('touch-board')) cls += ' touch-board';
+    if (projectorMode) cls += ' projector';
     document.body.className = cls;
     var xb = $('#xformBar'); if (xb) xb.hidden = t !== 'xform';
+    var mkb = $('#markBar'); if (mkb) mkb.hidden = t !== 'mark';
     if (t === 'xform') updateXformBar();
+    if (t === 'mark') updateMarkBar();
     syncToolButtons();
     updateHint();
     schedule();
@@ -2435,6 +2742,39 @@
       selection = madeId; updateDelBtn();
       afterChange(); updateHint(); updateXformBar();
       toast('已生成变换后的图形 · 可继续点其他图形，按 Esc 结束', 1700);
+      return;
+    }
+    if (tool === 'text') {
+      var hitTx = hitText(s);
+      if (hitTx) { openTextEditor(s, { x: hitTx.x, y: hitTx.y }, hitTx.id); return; }
+      openTextEditor(s, w, null);
+      return;
+    }
+    if (tool === 'angle') {
+      if (!pending.points.length) pushHistory();
+      var ap = pickOrCreatePoint(s, w);
+      if (pending.points.indexOf(ap) >= 0) { toast('请选择不同的点', 1200); return; }
+      pending.points.push(ap);
+      if (pending.points.length === 3) {
+        var idsA = pending.points.slice(); pending.points = [];
+        var angNew = addItem({ kind: 'angle', a: idsA[0], b: idsA[1], c: idsA[2], color: ACCENT });
+        afterChange();
+        var agT = angleGeom(angNew);
+        toast(agT ? '已标注角度 ' + (Math.round(agT.ang * 1800 / Math.PI) / 10) + '°' : '已创建角度', 1700);
+      } else { afterChange(); updateHint(); }
+      return;
+    }
+    if (tool === 'mark') {
+      var mh = hitKind(s, 14, ['segment', 'line']);
+      if (!mh) { toast('请点一条线段或直线', 1400); return; }
+      if (mh.kind === 'line' && (!mh.def || mh.def.type !== '2p')) { toast('请点线段或两点式直线', 1400); return; }
+      pushHistory();
+      mh.marks = mh.marks || {};
+      var curM = mh.marks[markMode] || 0;
+      var nextM = (curM + 1) % 3;
+      if (nextM) mh.marks[markMode] = nextM; else delete mh.marks[markMode];
+      afterChange();
+      toast(nextM ? (markMode === 'tick' ? '等长标记 ×' + nextM : '平行标记 ×' + nextM) : '已取消该标记', 1300);
       return;
     }
     if (tool === 'locus') {
@@ -2754,6 +3094,55 @@
     p.classList.toggle('open', now);
     $('#panelBtn').classList.toggle('on', now);
   }
+  function openTextEditor(sp, worldPt, editId) {
+    var inp = $('#textEditor'); if (!inp) return;
+    var ex = editId ? getItem(editId) : null;
+    textEdit = { world: { x: worldPt.x, y: worldPt.y }, id: editId || null };
+    inp.value = ex ? ex.text : '';
+    inp.hidden = false;
+    inp.style.left = Math.round(clamp(sp.x, 8, Math.max(8, W - 300))) + 'px';
+    inp.style.top = Math.round(clamp(sp.y - 18, 58, Math.max(58, H - 46))) + 'px';
+    setTimeout(function () { try { inp.focus(); var n = inp.value.length; inp.setSelectionRange(n, n); } catch (_) {} }, 20);
+    schedule();
+  }
+  function cancelTextEditor() {
+    var inp = $('#textEditor');
+    textEdit = null;
+    if (inp) { inp.hidden = true; try { inp.blur(); } catch (_) {} }
+  }
+  function commitTextEditor() {
+    if (!textEdit) return;
+    var inp = $('#textEditor');
+    var val = inp ? String(inp.value || '').trim() : '';
+    var te = textEdit;
+    textEdit = null;
+    if (inp) inp.hidden = true;
+    if (!val) {
+      if (te.id && getItem(te.id)) {
+        pushHistory();
+        removeWithDependents(te.id);
+        rebuildMap();
+        if (selection === te.id) selection = null;
+        afterChange();
+      }
+      schedule();
+      return;
+    }
+    pushHistory();
+    if (te.id) {
+      var it = getItem(te.id);
+      if (it) it.text = val;
+    } else {
+      addItem({ kind: 'text', x: te.world.x, y: te.world.y, text: val, size: 18, color: ACCENT });
+    }
+    afterChange();
+  }
+  function updateMarkBar() {
+    var bar = $('#markBar'); if (!bar) return;
+    var btns = bar.querySelectorAll('.xm[data-mark]');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.mark === markMode);
+    if (tool === 'mark') updateHint();
+  }
   function exportPng() {
     var keepSel = selection, keepFx = fx;
     selection = null; fx = null;
@@ -2806,6 +3195,7 @@
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     var s = evPos(e);
     if (toolMenuOpen) closeToolMenu();
+    closeSceneMenu();
     if (mode3d) {
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
       pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
@@ -2843,6 +3233,8 @@
         drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false };
         return;
       }
+      var tHit = hitText(s);
+      if (tHit) { textDrag = { id: tHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, wx0: tHit.x, wy0: tHit.y, moved: false, pushed: false }; return; }
       tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false };
       return;
     }
@@ -2887,6 +3279,17 @@
       if (drag.moved) {
         if (!drag.pushed) { pushHistory(); drag.pushed = true; }
         dragPointTo(getItem(drag.id), toWorld(s));
+        schedule();
+      }
+      return;
+    }
+    if (textDrag) {
+      if (textDrag.pointerId !== e.pointerId) return;
+      if (Math.hypot(s.x - textDrag.x0, s.y - textDrag.y0) > 3) textDrag.moved = true;
+      if (textDrag.moved) {
+        if (!textDrag.pushed) { pushHistory(); textDrag.pushed = true; }
+        var tit = getItem(textDrag.id);
+        if (tit) { tit.x = textDrag.wx0 + (s.x - textDrag.x0) / view.scale; tit.y = textDrag.wy0 - (s.y - textDrag.y0) / view.scale; }
         schedule();
       }
       return;
@@ -2937,6 +3340,11 @@
       else refreshLoci();
       persist(); schedule();
       return;
+    }
+    if (textDrag && textDrag.pointerId === e.pointerId) {
+      var td = textDrag; textDrag = null;
+      selection = td.id; updateDelBtn();
+      persist(); schedule(); return;
     }
     if (pan && pan.pointerId === e.pointerId) { pan = null; persist(); return; }
     if (tap && tap.pointerId === e.pointerId) {
@@ -3009,8 +3417,10 @@
     });
     cv.addEventListener('dblclick', function (e) {
       if (mode3d) { three.yaw = 0.65; three.pitch = -0.42; three.zoom = 1; schedule(); return; }
-      if (tool !== 'move') return;
       var ds = evPos(e);
+      var dtx = hitText(ds);
+      if (dtx) { openTextEditor(ds, { x: dtx.x, y: dtx.y }, dtx.id); return; }
+      if (tool !== 'move') return;
       if (!hitPoint(ds, 20) && !hitShape(ds, 16)) resetView2D();
     });
     $('#undoBtn').addEventListener('click', undo);
@@ -3051,6 +3461,68 @@
     }
     var vr = $('#viewReset');
     if (vr) vr.addEventListener('click', resetView2D);
+    var scAdd = $('#sceneAdd');
+    if (scAdd) scAdd.addEventListener('click', function () { closeSceneMenu(); var sc = addScene(null); toast('已新建 ' + sc.name, 1200); });
+    var scRen = $('#sceneRename');
+    if (scRen) scRen.addEventListener('click', function () {
+      var inp = $('#sceneNameInput'); if (!inp) return;
+      var cur = findScene(scenesDoc.active);
+      inp.value = cur ? cur.name : '';
+      inp.hidden = false; inp.focus(); inp.select();
+    });
+    var scName = $('#sceneNameInput');
+    if (scName) {
+      scName.addEventListener('keydown', function (ev) {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); renameActiveScene(scName.value); scName.hidden = true; }
+        else if (ev.key === 'Escape') { ev.preventDefault(); scName.hidden = true; }
+      });
+      scName.addEventListener('blur', function () { if (!scName.hidden) { renameActiveScene(scName.value); scName.hidden = true; } });
+      scName.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    }
+    var scFile = $('#sceneFile');
+    if (scFile) scFile.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var m = $('#sceneMenu'); if (!m) return;
+      sceneMenuOpen = !sceneMenuOpen; m.hidden = !sceneMenuOpen;
+    });
+    var scSave = $('#sceneSave');
+    if (scSave) scSave.addEventListener('click', function () { closeSceneMenu(); saveSceneFile(); });
+    var scOpen = $('#sceneOpen');
+    if (scOpen) scOpen.addEventListener('click', function () { closeSceneMenu(); requestOpenSceneFile(); });
+    var scDel = $('#sceneDel');
+    if (scDel) scDel.addEventListener('click', function () { closeSceneMenu(); deleteActiveScene(); });
+    var pj = $('#projBtn');
+    if (pj) {
+      pj.classList.toggle('on', projectorMode);
+      document.body.classList.toggle('projector', projectorMode);
+      pj.addEventListener('click', function () {
+        projectorMode = !projectorMode;
+        pj.classList.toggle('on', projectorMode);
+        document.body.classList.toggle('projector', projectorMode);
+        try { localStorage.setItem(PROJ_KEY, projectorMode ? '1' : '0'); } catch (_) {}
+        toast(projectorMode ? '已开启投影大字号：刻度、点、线宽与标注同步放大' : '已关闭投影大字号', 1500);
+        schedule();
+      });
+    }
+    var teInp = $('#textEditor');
+    if (teInp) {
+      teInp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      teInp.addEventListener('keydown', function (ev) {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); commitTextEditor(); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); cancelTextEditor(); }
+      });
+      teInp.addEventListener('blur', function () { if (textEdit) commitTextEditor(); });
+    }
+    var mks = document.querySelectorAll('#markBar .xm[data-mark]');
+    for (var mi = 0; mi < mks.length; mi++) {
+      mks[mi].addEventListener('click', function () {
+        markMode = this.dataset.mark;
+        updateMarkBar();
+        if (tool !== 'mark') setTool('mark'); else { updateHint(); schedule(); }
+      });
+    }
     var tBk = $('#threeBack');
     if (tBk) tBk.addEventListener('click', function () { exit3D(); });
     var moreBtn = $('#moreToolsBtn'), tm = $('#toolMenu');
@@ -3110,11 +3582,12 @@
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       var key = (e.key || '').toLowerCase();
       if (key === 'escape' && toolMenuOpen) { e.preventDefault(); closeToolMenu(); return; }
+      if (key === 'escape' && sceneMenuOpen) { e.preventDefault(); closeSceneMenu(); return; }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !mode3d && KEY_TOOLS[key]) { e.preventDefault(); setTool(KEY_TOOLS[key]); return; }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
+      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
     });
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
@@ -3131,14 +3604,15 @@
     } catch (_) {}
     window.addEventListener('message', function (ev) {
       var d = ev.data;
-      if (d && d.source === 'labfloat-host' && d.type === 'touch') document.body.classList.toggle('touch-board', !!d.on);
+      if (!d || d.source !== 'labfloat-host') return;
+      if (d.type === 'touch') document.body.classList.toggle('touch-board', !!d.on);
+      else if (d.type === 'scene-file' && typeof d.content === 'string') importSceneJson(d.content, d.name || '导入场景');
+      else if ((d.type === 'scenes-mirror' || d.type === 'scenes-restore') && typeof d.data === 'string') mergeImportedScenes(d.data);
     });
     bindUI();
     sizeCanvas();
     setTool('move');
-    var had = loadSaved();
-    if (!had) { renderConicList(); renderXformList(); updateEmpty(); updateHistBtns(); updateDelBtn(); schedule(); }
-    else { renderFnList(); renderSeqList(); renderConicList(); renderXformList(); updateHistBtns(); updateDelBtn(); updateEmpty(); schedule(); }
+    loadScenes();
   }
   init();
 
@@ -3155,6 +3629,12 @@
         tool: tool,
         measures: showMeasures,
         labels: showLabels,
+        projector: projectorMode,
+        scenes: scenesDoc.list.map(function (sc) { return { id: sc.id, name: sc.name, active: sc.id === scenesDoc.active, hasData: !!(sc.data && ((sc.data.items && sc.data.items.length) || (sc.data.funcs && sc.data.funcs.length) || (sc.data.seqs && sc.data.seqs.length))) }; }),
+        activeScene: scenesDoc.active,
+        texts: scene.items.filter(function (i) { return i.kind === 'text'; }).map(function (i) { return { id: i.id, text: i.text, x: i.x, y: i.y }; }),
+        angles: scene.items.filter(function (i) { return i.kind === 'angle'; }).map(function (i) { var g = angleGeom(i); return { id: i.id, deg: g ? Math.round(g.ang * 1800 / Math.PI) / 10 : null }; }),
+        marks: scene.items.filter(function (i) { return i.marks && (i.marks.tick || i.marks.arrow); }).map(function (i) { return { id: i.id, kind: i.kind, tick: i.marks.tick || 0, arrow: i.marks.arrow || 0 }; }),
         curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; }),
         conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
         loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),

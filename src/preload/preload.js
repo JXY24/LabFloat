@@ -44,6 +44,15 @@ contextBridge.exposeInMainWorld('labfloat', {
 
   openLibraryDir: () => invoke('app:openLibraryDir'),
   savePng: (dataUrl) => invoke('app:savePng', dataUrl),
+  setBoardScenes: (json) => invoke('app:setBoardScenes', json),
+  getBoardScenes: () => invoke('app:getBoardScenes'),
+  saveSceneFile: (payload) => invoke('app:saveSceneFile', payload),
+  openSceneFile: () => invoke('app:openSceneFile'),
+  onBoardScenesRestored: (callback) => {
+    const listener = (_event, json) => callback(json);
+    ipcRenderer.on('board:scenes-restored', listener);
+    return () => ipcRenderer.removeListener('board:scenes-restored', listener);
+  },
   setTopmost: (flag) => invoke('settings:setTopmost', flag),
   setHotkeyEnabled: (flag) => invoke('settings:setHotkey', flag),
   setAutoHide: (flag) => invoke('settings:setAutoHide', flag),
