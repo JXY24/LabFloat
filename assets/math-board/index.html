@@ -28,6 +28,7 @@
         <div id="displayMenu" role="menu" hidden>
           <button class="dmenu-item" id="measureBtn" type="button" role="menuitemcheckbox">自动标注（边长 / 面积）</button>
           <button class="dmenu-item" id="labelBtn" type="button" role="menuitemcheckbox">点字母 A B C</button>
+          <button class="dmenu-item" id="coordBtn" type="button" role="menuitemcheckbox">点坐标读数</button>
           <button class="dmenu-item" id="curveLabelBtn" type="button" role="menuitemcheckbox">曲线标签 y = f(x)</button>
           <button class="dmenu-item" id="projBtn" type="button" role="menuitemcheckbox">投影大字号</button>
           <button class="dmenu-item" id="boxModeBtn" type="button" role="menuitemcheckbox">框选模式（B）</button>
@@ -68,6 +69,7 @@
     </div>
 
     <input id="textEditor" type="text" placeholder="输入文字批注，Enter 确定，Esc 取消" hidden spellcheck="false" autocomplete="off">
+    <input id="miniInput" type="text" placeholder="" hidden spellcheck="false" autocomplete="off">
 
     <div id="markBar" role="group" aria-label="关系标记" hidden>
       <b>关系标记</b>
@@ -136,6 +138,15 @@
     <div id="paramStrip" hidden>
       <div class="ps-head"><b>参数</b><span class="ps-sub">拖动或播放，图像实时变化</span><button id="psCollapse" type="button">收起</button></div>
       <div id="psBody"></div>
+    </div>
+
+    <div id="limitBar" hidden>
+      <b id="lbTitle">极限演示</b>
+      <span id="lbInfo"></span>
+      <label>n <input id="lbN" type="range" min="1" max="300" step="1" value="20"></label>
+      <button id="lbPlay" type="button">▶ 逐项</button>
+      <label>ε <select id="lbEps"><option value="0.1">0.1</option><option value="0.05" selected>0.05</option><option value="0.01">0.01</option></select></label>
+      <button id="lbClose" type="button" title="关闭极限演示">✕</button>
     </div>
 
     <div id="analysisBox" hidden>

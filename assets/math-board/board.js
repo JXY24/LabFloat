@@ -112,6 +112,12 @@
   var recogLevel = 'standard';
   try { var rl0 = localStorage.getItem(RECOG_KEY); if (rl0 === 'strict' || rl0 === 'loose') recogLevel = rl0; } catch (_) {}
   try { boxMode = localStorage.getItem(BOX_KEY) === '1'; } catch (_) {}
+  var COORD_KEY = 'labfloat.mathboard.coords';
+  var showCoords = false;
+  try { showCoords = localStorage.getItem(COORD_KEY) === '1'; } catch (_) {}
+  var miniEdit = null;
+  var limitDemo = null;
+  var limitPlayTimer = 0;
   var drawCreate = null;
   var boxSel = null;
   var multiSel = [];              /* OPT_B3_DONE */
@@ -401,6 +407,18 @@
     var ct = Math.cos(t), st = Math.sin(t);
     return { x: g.c.x + g.a * ct * g.ux - g.b * st * g.uy, y: g.c.y + g.a * ct * g.uy + g.b * st * g.ux };
   }
+  function tangentGeom(it) {
+    if (!it || it.kind !== 'tangent') return null;
+    var pt = ptOf(it.point); if (!pt || pt.dep !== 'curve') return null;
+    var f = fnById(pt.fn); if (!f || !f.show) return null;
+    var y0 = curveValue(f, pt.x); if (!isFinite(y0)) return null;
+    var h = Math.max(1e-5, Math.abs(pt.x) * 1e-4 + 1e-4);
+    var y1 = curveValue(f, pt.x + h), ym = curveValue(f, pt.x - h);
+    if (!isFinite(y1) || !isFinite(ym)) return null;
+    var k = (y1 - ym) / (2 * h);
+    if (!isFinite(k)) return null;
+    return { k: k, x: pt.x, y: y0, point: pt };
+  }
   function angleGeom(it) {
     if (!it || it.kind !== 'angle') return null;
     var A = ptOf(it.a), B = ptOf(it.b), C = ptOf(it.c);
@@ -548,6 +566,7 @@
       return null;
     }
     if (d.dep === 'curve') {
+      if (d.dom && d.dom.length === 2) return { type: 'x', vals: linspace(d.dom[0], d.dom[1], 180) };
       var b2 = worldBounds();
       return { type: 'x', vals: linspace(b2.x0, b2.x1, 180) };
     }
@@ -696,6 +715,7 @@
     if (it.kind === 'locus') return [it.point, it.driver];
     if (it.kind === 'conic') return [it.focus, it.dir];
     if (it.kind === 'angle') return [it.a, it.b, it.c];
+    if (it.kind === 'tangent') return [it.point];
     return [];
   }
   function lineCircle(g, c) {
@@ -751,6 +771,7 @@
       return;
     }
     if (it.dep === 'curve') {
+      if (it.dom && it.dom.length === 2) it.x = clamp(it.x, it.dom[0], it.dom[1]);
       var cf = fnById(it.fn);
       var cy = curveValue(cf, it.x);
       it.y = isFinite(cy) ? cy : NaN;
@@ -847,7 +868,7 @@
   function dragPointTo(it, w) {
     if (!it || it.kind !== 'point') return;
     if (!it.dep) { it.x = w.x; it.y = w.y; }
-    else if (it.dep === 'curve') { it.x = w.x; }
+    else if (it.dep === 'curve') { it.x = (it.dom && it.dom.length === 2) ? clamp(w.x, it.dom[0], it.dom[1]) : w.x; }
     else if (it.dep === 'glider') {
       var par = getItem(it.on);
       if (!par) return;
@@ -1037,6 +1058,10 @@
       }
       return bestC;
     }
+    if (it.kind === 'tangent') {
+      var tg = tangentGeom(it); if (!tg) return Infinity;
+      return distPointLine(s, toScreen({ x: tg.x, y: tg.y }), toScreen({ x: tg.x + 1, y: tg.y + tg.k }));
+    }
     if (it.kind === 'angle') {
       var ag = angleGeom(it); if (!ag) return Infinity;
       var sv = toScreen(ag.B), R = lw(30);
@@ -1122,14 +1147,14 @@
   function serializable() {
     return {
       items: scene.items,
-      funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }),
+      funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, asym: !!f.asym, params: cleanParams(f) }; }),
       seqs: scene.seqs.map(function (f) { return cleanSeq(f); }),
       nextId: scene.nextId,
       view: { cx: view.cx, cy: view.cy, scale: view.scale }
     };
   }
   function snapshotStr() {
-    return JSON.stringify({ items: scene.items, funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, params: cleanParams(f) }; }), seqs: scene.seqs.map(function (f) { return cleanSeq(f); }), nextId: scene.nextId });
+    return JSON.stringify({ items: scene.items, funcs: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, color: f.color, show: f.show, asym: !!f.asym, params: cleanParams(f) }; }), seqs: scene.seqs.map(function (f) { return cleanSeq(f); }), nextId: scene.nextId });
   }
   function pushHistory() {
     hist.push(snapshotStr());
@@ -1143,7 +1168,7 @@
     scene.seqs = [];
     scene.nextId = Number.isFinite(data.nextId) ? data.nextId : 1;
     (Array.isArray(data.funcs) ? data.funcs : []).forEach(function (f) {
-      try { var c = compileExpr(f.expr, 'x'); scene.funcs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
+      try { var c = compileExpr(f.expr, 'x'); scene.funcs.push({ id: f.id, expr: f.expr, color: f.color, show: f.show !== false, asym: !!f.asym, params: Array.isArray(f.params) ? f.params : c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }), compiled: c }); } catch (_) { /* skip broken */ }
     });
     (Array.isArray(data.seqs) ? data.seqs : []).forEach(function (f) {
       try {
@@ -1162,6 +1187,7 @@
     }
     selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; reflectCleanup();
     stopParamAnims(true);
+    if (limitDemo) closeSeqLimitDemo();
     computeAll();
     renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip(); updateEmpty(); updateDelBtn(); updateHistBtns();
     if (analysis) refreshAnalysis(true);
@@ -1213,6 +1239,7 @@
     hist = []; future = [];
     if (textEdit) cancelTextEditor();
     stopParamAnims(true);
+    if (limitDemo) closeSeqLimitDemo();
     closeAnalysis();
     renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip();
     updateEmpty(); updateDelBtn(); updateHistBtns();
@@ -1771,6 +1798,30 @@
           ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(2.8); ctx.stroke();
           ctx.setLineDash([]);
         }
+        if (conicKindOf(Number(it.e) || 1) === 'hyperbola') {
+          var gA = conicGeom(it);
+          if (gA) {
+            var eA2 = gA.e * gA.e, cA2 = gA.p / (1 - eA2), mA = Math.sqrt(eA2 - 1);
+            var cwA = conicLocal(gA, cA2, 0);
+            ctx.save(); ctx.setLineDash([6, 5]); ctx.strokeStyle = rgba(color, 0.5); ctx.lineWidth = lw(1.5);
+            for (var sgnA = -1; sgnA <= 1; sgnA += 2) {
+              var dA = { a: cwA, d: { x: gA.nx + sgnA * mA * gA.tx, y: gA.ny + sgnA * mA * gA.ty } };
+              if (traceLine(dA)) ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+        continue;
+      }
+      if (it.kind === 'tangent') {
+        var tgI = tangentGeom(it); if (!tgI) continue;
+        var tgLine = { a: { x: tgI.x, y: tgI.y }, d: { x: 1, y: tgI.k } };
+        ctx.save(); ctx.lineDashOffset = 0; ctx.setLineDash([lw(7), lw(5)]);
+        if (sel && traceLine(tgLine)) { ctx.strokeStyle = 'rgba(14, 159, 166, 0.22)'; ctx.lineWidth = 10; ctx.stroke(); }
+        if (traceLine(tgLine)) { ctx.strokeStyle = it.color || '#0e9fa6'; ctx.lineWidth = lw(2.2); ctx.stroke(); }
+        ctx.restore();
+        var tgSp = toScreen({ x: tgI.x, y: tgI.y });
+        drawBadge('切线 k = ' + fnum(Math.round(tgI.k * 1000) / 1000), clamp(tgSp.x, 70, W - 70), clamp(tgSp.y - 14, 28, H - 8), it.color || '#0e9fa6', false);
         continue;
       }
       if (it.kind === 'circle') {
@@ -1847,6 +1898,11 @@
         ctx.fillStyle = '#ffffff'; ctx.fill();
         ctx.lineWidth = 2.4; ctx.strokeStyle = color2; ctx.stroke();
       }
+      if (it.lock) {
+        var lr = lw(9) * Math.max(1, ps - 0.2);
+        ctx.save(); ctx.strokeStyle = '#c17f00'; ctx.lineWidth = lw(1.6);
+        ctx.strokeRect(sp2.x - lr, sp2.y - lr, lr * 2, lr * 2); ctx.restore();
+      }
       if (labelMap && labelMap[it.id]) drawPointLabel(sp2, labelMap[it.id]);
     }
   }
@@ -1876,13 +1932,14 @@
     if (it.kind === 'polygon') {
       var n = it.pts.length;
       if (n < 3) return '';
-      var area = 0;
+      var area = 0, perim = 0;
       for (var i = 0; i < n; i++) {
         var p1 = ptOf(it.pts[i]), p2 = ptOf(it.pts[(i + 1) % n]);
         if (!p1 || !p2) return '';
         area += p1.x * p2.y - p2.x * p1.y;
+        perim += dist(p1, p2);
       }
-      return '面积 ' + fnum(Math.abs(area) / 2);
+      return '面积 ' + fnum(Math.abs(area) / 2) + ' · 周长 ' + fnum(perim);
     }
     return '';
   }
@@ -1940,7 +1997,10 @@
       var it = scene.items[i];
       if (it.kind === 'ink' || it.kind === 'line') continue;
       var sel = isSelected(it.id);
-      if (!sel && (!showMeasures || it.kind === 'point')) continue;
+      if (!sel) {
+        if (it.kind === 'point') { if (!showCoords) continue; }
+        else if (!showMeasures) continue;
+      }
       if (fx && fx.id === it.id) continue;
       if (!curvePointVisible(it)) continue;
       var text = measureText(it);
@@ -2031,6 +2091,41 @@
         if (pt.dep === 'glider' || pt.dep === 'curve') {
           addP(pointAnims[pt.id] ? '停止动画' : '动画', '让点沿所在路径匀速运动', function () { togglePointAnim(pt.id); }, !!pointAnims[pt.id]);
         }
+        if (pt.dep === 'curve') {
+          var hasTan = false;
+          for (var ti2 = 0; ti2 < scene.items.length; ti2++) if (scene.items[ti2].kind === 'tangent' && scene.items[ti2].point === pt.id) { hasTan = true; break; }
+          addP(hasTan ? '去切线' : '作切线', '过该曲线点作切线（随点与参数实时更新）', function () {
+            pushHistory();
+            if (hasTan) { scene.items = scene.items.filter(function (x) { return !(x.kind === 'tangent' && x.point === pt.id); }); rebuildMap(); }
+            else addItem({ kind: 'tangent', point: pt.id, color: '#0e9fa6' });
+            afterChange();
+          }, hasTan);
+          addP('限定区间', '把动点限制在 x 区间 [a, b] 内（拖动与动画不越界）', function () {
+            var curDom = pt.dom && pt.dom.length === 2 ? (pt.dom[0] + ',' + pt.dom[1]) : '';
+            var sp0 = toScreen(pt);
+            openMiniInput({ x: sp0.x - 46, y: sp0.y + 24 }, 'x 区间 a,b（如 -2,3；留空取消）', curDom, function (val) {
+              var txt = String(val || '').trim();
+              pushHistory();
+              if (!txt) { delete pt.dom; toast('已取消区间限定', 1300); }
+              else {
+                var mm = txt.replace(/，/g, ',').replace(/[\[\]（）()]/g, '').split(/[,\s]+/).filter(function (q) { return q !== ''; });
+                var da = Number(mm[0]), db = Number(mm[1]);
+                if (!isFinite(da) || !isFinite(db) || da === db) { hist.pop(); toast('区间格式：a,b（两个不同数字），如 -2,3', 1900); return; }
+                if (da > db) { var sw = da; da = db; db = sw; }
+                pt.dom = [da, db];
+                pt.x = clamp(pt.x, da, db);
+                if (pointAnims[pt.id]) pointAnims[pt.id].range = [da, db];
+                toast('已限定动点 x ∈ [' + fnum(da) + ', ' + fnum(db) + ']', 1700);
+              }
+              afterChange();
+            });
+          }, !!(pt.dom && pt.dom.length === 2));
+        }
+        addP(pt.lock ? '解锁' : '锁定', pt.lock ? '解除锁定，可再次拖动' : '锁定后不能拖动（防止误碰），仍可选中与参与联动', function () {
+          pushHistory();
+          if (pt.lock) delete pt.lock; else pt.lock = true;
+          afterChange();
+        }, !!pt.lock);
       }
       return acts;
     }
@@ -2091,8 +2186,11 @@
     for (var i = 0; i < ids.length; i++) {
       var it = getItem(ids[i]); if (!it) continue;
       var mk = it.marks ? ((it.marks.tick || 0) + '' + (it.marks.arrow || 0)) : '';
-      parts.push(it.id + ':' + it.kind + ':' + (it.dep || '') + ':' + (traced[it.id] ? 'T' : '') + ':' + (pointAnims[it.id] ? 'A' : '') + ':' + mk);
+      parts.push(it.id + ':' + it.kind + ':' + (it.dep || '') + ':' + (traced[it.id] ? 'T' : '') + ':' + (pointAnims[it.id] ? 'A' : '') + ':' + mk + ':' + (it.lock ? 'L' : '') + ':' + (it.dom ? 'D' + it.dom.join('_') : ''));
     }
+    var tanN = 0;
+    for (var ti = 0; ti < scene.items.length; ti++) if (scene.items[ti].kind === 'tangent') tanN++;
+    parts.push('#' + tanN);
     return parts.join('|');
   }
   function buildPaletteDOM(pal, ids) {
@@ -2392,8 +2490,10 @@
     if (mode3d) { draw3D(); return; }
     drawGrid();
     for (var i = 0; i < scene.funcs.length; i++) drawFunctionLine(scene.funcs[i]);
+    for (var ai = 0; ai < scene.funcs.length; ai++) if (scene.funcs[ai].asym) drawAsymptotes(scene.funcs[ai]);
     if (dockPreview) drawPreviewCurve(dockPreview);
     for (var j = 0; j < scene.seqs.length; j++) drawSequence(scene.seqs[j]);
+    drawLimitOverlay();
     drawItems();
     drawTraces();
     drawVints();
@@ -3196,6 +3296,12 @@
       var A = ptOf(it.a), B = ptOf(it.b), C = ptOf(it.c);
       return !!(A && B && C && (rectPtIn(toScreen(A), r) || rectPtIn(toScreen(B), r) || rectPtIn(toScreen(C), r)));
     }
+    if (it.kind === 'tangent') {
+      var tgT = tangentGeom(it); if (!tgT) return false;
+      var clT = clipLineScreen({ a: { x: tgT.x, y: tgT.y }, d: { x: 1, y: tgT.k } });
+      if (!clT) return false;
+      return segRectHit({ x: clT[0], y: clT[1] }, { x: clT[2], y: clT[3] }, r);
+    }
     return false;
   }
   /* group drag: union of free roots of all selected objects; locked points stay put */
@@ -3245,6 +3351,22 @@
     var i = order.indexOf(recogLevel);
     setRecogLevel(order[(i + 1) % order.length]);
     toast('手绘规整：' + RECOG_NAMES[recogLevel] + (recogLevel === 'loose' ? '（弧边三角形更容易判为三角形）' : recogLevel === 'strict' ? '（更贴合笔迹，少规整）' : '（默认）'), 1900);
+  }
+  function openMiniInput(sp, placeholder, initial, onOk) {
+    var inp = $('#miniInput'); if (!inp) return;
+    miniEdit = { onOk: onOk };
+    inp.value = initial || '';
+    inp.placeholder = placeholder || '';
+    inp.hidden = false;
+    inp.style.left = Math.round(clamp(sp.x, 8, Math.max(8, W - 260))) + 'px';
+    inp.style.top = Math.round(clamp(sp.y, 58, Math.max(58, H - 44))) + 'px';
+    inp.focus(); inp.select();
+    schedule();
+  }
+  function closeMiniInput(commit) {
+    var inp = $('#miniInput'); var me = miniEdit; miniEdit = null;
+    if (inp) inp.hidden = true;
+    if (commit && me && me.onOk) me.onOk(inp ? inp.value : '');
   }
   function selectAllItems() {
     var ids = [];
@@ -3324,6 +3446,7 @@
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.map = new Map();
     selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; reflectCleanup();
     stopParamAnims(true);
+    if (limitDemo) closeSeqLimitDemo();
     renderFnList(); renderSeqList();
     afterChange();
     toast('已清空画板', 4500, '撤销', function () { undo(); });
@@ -4950,6 +5073,7 @@
         rebuildMap();
         if (selection && !scene.map.get(selection)) selection = null;
       }
+      if (f.kind === 'seq' && limitDemo && limitDemo.seqId === f.id) closeSeqLimitDemo();
       if (f.kind === 'seq') renderSeqList(); else renderFnList();
       afterChange();
     });
@@ -4991,7 +5115,20 @@
       anBtn.type = 'button';
       anBtn.addEventListener('click', function () { toggleAnalysis(f.id); });
       tools.appendChild(anBtn);
+      var asymBtn = el('button', 'fcard-btn' + (f.asym ? ' on' : ''), f.asym ? '渐近线 ✓' : '渐近线');
+      asymBtn.type = 'button'; asymBtn.title = '检测并绘制水平 / 垂直 / 斜渐近线（数值估计，随参数更新）';
+      asymBtn.addEventListener('click', function () { toggleAsym(f); renderFnList(); });
+      tools.appendChild(asymBtn);
       card.appendChild(tools);
+    }
+    if (f.kind === 'seq') {
+      var stool = el('div', 'fcard-tools');
+      var limOn = !!(limitDemo && limitDemo.seqId === f.id);
+      var limBtn = el('button', 'fcard-btn' + (limOn ? ' on' : ''), limOn ? '极限演示中 ✓' : '极限演示（n · ε）');
+      limBtn.type = 'button'; limBtn.title = 'n 滑块 + ε 带 + |aₙ − L| 读数';
+      limBtn.addEventListener('click', function () { toggleSeqLimitDemo(f); });
+      stool.appendChild(limBtn);
+      card.appendChild(stool);
     }
     return card;
   }
@@ -5482,11 +5619,232 @@
     pushHistory();
     var dom = driverDomain(it);
     var stt = { dir: 1 };
-    if (dom && dom.type === 'x') stt.range = [view.cx - (W / 2) / view.scale, view.cx + (W / 2) / view.scale];
+    if (dom && dom.type === 'x') {
+      stt.range = (it.dom && it.dom.length === 2) ? [it.dom[0], it.dom[1]] : [view.cx - (W / 2) / view.scale, view.cx + (W / 2) / view.scale];
+      if (it.x < stt.range[0] || it.x > stt.range[1]) it.x = clamp(it.x, stt.range[0], stt.range[1]);
+    }
     pointAnims[id] = stt;
     startPointAnimLoop();
     updatePalette();
     toast('▶ 动点开始沿路径运动（再点「停止动画」暂停）', 1500);
+  }
+
+  /* ============================== P1-2: asymptotes (numeric) ============================== */
+  function detectAsymptotes(f) {
+    var out = { v: [], h: [], o: [] };
+    function ev(x) { return curveValue(f, x); }
+    var b = worldBounds();
+    var xa = b.x0 - 1, xb = b.x1 + 1, N = 260;
+    var lastX = null, lastG = null;
+    for (var i = 0; i <= N; i++) {
+      var x = xa + (xb - xa) * i / N;
+      var y = ev(x);
+      var g = (isFinite(y) && Math.abs(y) > 1e-9) ? 1 / y : null;
+      if (lastG !== null && (g === null || ((g < 0) !== (lastG < 0)))) {
+        var lo = lastX, hi = x, glo = lastG, gh = g;
+        var shave = 0;
+        while (gh === null && hi - lo > 1e-9 && shave++ < 40) {
+          hi = (lo + hi) / 2;
+          var yh = ev(hi);
+          gh = (isFinite(yh) && Math.abs(yh) > 1e-9) ? 1 / yh : null;
+        }
+        if (gh !== null && ((gh < 0) !== (glo < 0))) {
+          for (var it = 0; it < 36 && hi - lo > 1e-7; it++) {
+            var mid = (lo + hi) / 2, ymid = ev(mid);
+            var gm = (isFinite(ymid) && Math.abs(ymid) > 1e-9) ? 1 / ymid : null;
+            if (gm === null) { hi = mid; continue; }
+            if ((gm < 0) === (glo < 0)) { lo = mid; glo = gm; } else hi = mid;
+          }
+          var xr = (lo + hi) / 2;
+          var yl = ev(xr - 1e-4), yr = ev(xr + 1e-4);
+          var bigL = !isFinite(yl) || Math.abs(yl) > 1e3, bigR = !isFinite(yr) || Math.abs(yr) > 1e3;
+          if (bigL && bigR) {
+            var dup = false;
+            for (var d = 0; d < out.v.length; d++) if (Math.abs(out.v[d] - xr) < 1e-3) { dup = true; break; }
+            if (!dup) out.v.push(Math.round(xr * 1e4) / 1e4);
+          }
+        }
+      }
+      if (g !== null) { lastX = x; lastG = g; }
+    }
+    function tail(sign) {
+      var X = [2e4, 6e4, 1.8e5];
+      var ys = X.map(function (t) { return ev(sign * t); });
+      if (!isFinite(ys[0]) || !isFinite(ys[1]) || !isFinite(ys[2])) return null;
+      var tolH = 0.02 * Math.max(1, Math.abs(ys[2]));
+      if (Math.abs(ys[2] - ys[1]) < tolH && Math.abs(ys[1] - ys[0]) < tolH) return { h: Math.round(ys[2] * 1e4) / 1e4 };
+      var k1 = (ys[1] - ys[0]) / (X[1] - X[0]), k2 = (ys[2] - ys[1]) / (X[2] - X[1]);
+      if (Math.abs(k2 - k1) > 0.01 * Math.max(1, Math.abs(k2))) return null;
+      var k = Math.round(k2 * sign * 1e4) / 1e4;
+      var b0 = ys[2] - k * (sign * X[2]), b1 = ys[1] - k * (sign * X[1]);
+      if (Math.abs(b0 - b1) > 0.05 * Math.max(1, Math.abs(b0))) return null;
+      if (Math.abs(k) < 1e-6) return { h: Math.round(b0 * 1e4) / 1e4 };
+      return { o: { k: k, b: Math.round(b0 * 1e4) / 1e4 } };
+    }
+    var tp = tail(1), tn = tail(-1);
+    [tp, tn].forEach(function (r) {
+      if (!r) return;
+      if (r.h !== undefined) {
+        if (Math.abs(r.h) > 1e5) return;
+        for (var q = 0; q < out.h.length; q++) if (Math.abs(out.h[q] - r.h) < 1e-3) return;
+        out.h.push(r.h);
+      } else if (r.o) {
+        if (Math.abs(r.o.b) > 1e5) return;
+        for (var q2 = 0; q2 < out.o.length; q2++) if (Math.abs(out.o[q2].k - r.o.k) < 3e-3 && Math.abs(out.o[q2].b - r.o.b) < 3e-3) return;
+        out.o.push(r.o);
+      }
+    });
+    return out;
+  }
+  function asymptoteLabelH(y) { return '渐近线 y = ' + fnum(y); }
+  function asymptoteLabelO(o) {
+    var ks = Math.abs(o.k - 1) < 1e-6 ? '' : (Math.abs(o.k + 1) < 1e-6 ? '−' : fnum(o.k));
+    return '渐近线 y = ' + ks + 'x' + (o.b >= 0 ? ' + ' : ' − ') + fnum(Math.abs(o.b));
+  }
+  function drawAsymptotes(f) {
+    if (!f || !f.show || !f.asym) return;
+    var as = null;
+    try { as = detectAsymptotes(f); } catch (_) { as = null; }
+    if (!as) return;
+    var col = f.color || ACCENT, i;
+    ctx.save();
+    ctx.setLineDash([lw(7), lw(6)]); ctx.lineWidth = lw(1.6); ctx.strokeStyle = rgba(col, 0.55);
+    for (i = 0; i < as.h.length; i++) {
+      var syh = toScreenY(as.h[i]); if (syh < -8 || syh > H + 8) continue;
+      ctx.beginPath(); ctx.moveTo(0, syh); ctx.lineTo(W, syh); ctx.stroke();
+      drawBadge(asymptoteLabelH(as.h[i]), W - 94, syh - 4, col, true);
+    }
+    for (i = 0; i < as.v.length; i++) {
+      var sxv = toScreenX(as.v[i]); if (sxv < -8 || sxv > W + 8) continue;
+      ctx.beginPath(); ctx.moveTo(sxv, 0); ctx.lineTo(sxv, H); ctx.stroke();
+      drawBadge('渐近线 x = ' + fnum(as.v[i]), clamp(sxv + 8, 64, W - 96), 60, col, true);
+    }
+    for (i = 0; i < as.o.length; i++) {
+      var o = as.o[i];
+      if (traceLine({ a: { x: 0, y: o.b }, d: { x: 1, y: o.k } })) ctx.stroke();
+      var wx = (W - 122 - W / 2) / view.scale + view.cx;
+      var ly = toScreenY(o.k * wx + o.b);
+      drawBadge(asymptoteLabelO(o), W - 94, clamp(ly - 4, 66, H - 10), col, true);
+    }
+    ctx.restore();
+  }
+  function toggleAsym(f) {
+    if (!f) return;
+    pushHistory();
+    f.asym = !f.asym;
+    persist(); schedule();
+    if (f.asym) {
+      var det = null;
+      try { det = detectAsymptotes(f); } catch (_) {}
+      var n = det ? (det.h.length + det.v.length + det.o.length) : 0;
+      toast(n ? '已绘制 ' + n + ' 条渐近线（数值估计，随参数更新）' : '未检测到水平 / 垂直 / 斜渐近线（当前视图与参数下）', 2000);
+    } else toast('已关闭该函数的渐近线', 1300);
+  }
+
+  /* ============================== P1-2: sequence limit demo ============================== */
+  function findSeqById(id) {
+    for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].id === id) return scene.seqs[i];
+    return null;
+  }
+  function toggleSeqLimitDemo(f) {
+    if (!f) return;
+    if (limitDemo && limitDemo.seqId === f.id) { closeSeqLimitDemo(); return; }
+    if (limitDemo) closeSeqLimitDemo();
+    if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
+    limitDemo = { seqId: f.id, n: 20, eps: 0.05, playing: false };
+    renderSeqList(); syncLimitBar(); schedule();
+    toast('已开启数列极限演示：拖 n 或点「▶ 逐项」，看 aₙ 落入 ε 带', 2200);
+  }
+  function closeSeqLimitDemo() {
+    if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
+    var had = !!limitDemo;
+    limitDemo = null;
+    var bar = $('#limitBar'); if (bar) bar.hidden = true;
+    if (had) { renderSeqList(); schedule(); }
+  }
+  function toggleLimitPlay() {
+    if (!limitDemo) return;
+    if (limitDemo.playing) {
+      limitDemo.playing = false;
+      if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
+      syncLimitBar(); schedule();
+      return;
+    }
+    if (limitDemo.n >= 300) limitDemo.n = 1;
+    limitDemo.playing = true;
+    limitPlayTimer = setInterval(function () {
+      if (!limitDemo) { clearInterval(limitPlayTimer); limitPlayTimer = 0; return; }
+      limitDemo.n = Math.min(300, limitDemo.n + Math.max(1, Math.round(limitDemo.n * 0.08)));
+      if (limitDemo.n >= 300) {
+        limitDemo.playing = false;
+        clearInterval(limitPlayTimer); limitPlayTimer = 0;
+      }
+      syncLimitBar(); schedule();
+    }, 110);
+    syncLimitBar(); schedule();
+  }
+  function seqLimitInfo(f) {
+    var terms = computeSeqTerms(f, 600);
+    var L = seqLimitFromTerms(terms, 600);
+    return { terms: terms, L: L };
+  }
+  function syncLimitBar() {
+    var bar = $('#limitBar'); if (!bar) return;
+    if (!limitDemo) { bar.hidden = true; return; }
+    var f = findSeqById(limitDemo.seqId);
+    if (!f) { closeSeqLimitDemo(); return; }
+    bar.hidden = false;
+    var li = seqLimitInfo(f), n = clamp(Math.round(limitDemo.n), 1, 300), an = li.terms[n], L = li.L;
+    var title = $('#lbTitle'); if (title && title.textContent !== 'aₙ = ' + f.expr) title.textContent = 'aₙ = ' + f.expr;
+    var info = $('#lbInfo');
+    if (info) {
+      var txt;
+      if (!isFinite(an)) txt = 'n = ' + n + ' · aₙ 无定义';
+      else if (L === null) txt = 'n = ' + n + ' · aₙ = ' + fnum(Math.round(an * 1e4) / 1e4) + ' · 未检测到极限';
+      else {
+        var err = Math.abs(an - L);
+        txt = 'n = ' + n + ' · aₙ = ' + fnum(Math.round(an * 1e4) / 1e4) + ' · L ≈ ' + fnum(Math.round(L * 1e4) / 1e4) + ' · |aₙ − L| = ' + (err > 0 && err < 1e-4 ? err.toExponential(1) : fnum(Math.round(err * 1e4) / 1e4)) + (err <= limitDemo.eps ? ' ✓ < ε' : ' ✗ > ε');
+      }
+      if (info.textContent !== txt) info.textContent = txt;
+    }
+    var sl = $('#lbN'); if (sl && Number(sl.value) !== n) sl.value = String(n);
+    var es = $('#lbEps'); if (es && Number(es.value) !== limitDemo.eps) es.value = String(limitDemo.eps);
+    var pb = $('#lbPlay');
+    if (pb) { pb.classList.toggle('on', !!limitDemo.playing); var pt2 = limitDemo.playing ? '⏸ 暂停' : '▶ 逐项'; if (pb.textContent !== pt2) pb.textContent = pt2; }
+  }
+  function drawLimitOverlay() {
+    if (!limitDemo) return;
+    var f = findSeqById(limitDemo.seqId);
+    if (!f || !f.show) { syncLimitBar(); return; }
+    var li = seqLimitInfo(f), L = li.L, terms = li.terms;
+    var n = clamp(Math.round(limitDemo.n), 1, 300);
+    ctx.save();
+    if (L !== null) {
+      var eps = limitDemo.eps;
+      var yA = toScreenY(L + eps), yB = toScreenY(L - eps);
+      ctx.fillStyle = rgba(f.color, 0.10);
+      ctx.fillRect(0, Math.min(yA, yB), W, Math.abs(yB - yA));
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = rgba(f.color, 0.55); ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(0, yA); ctx.lineTo(W, yA); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, yB); ctx.lineTo(W, yB); ctx.stroke();
+      ctx.setLineDash([]);
+      var syL = toScreenY(L);
+      drawBadge('L ≈ ' + fnum(Math.round(L * 1e4) / 1e4) + ' · ε = ' + eps, W - 110, syL + 24, f.color, true);
+    }
+    var an = terms[n];
+    if (isFinite(an)) {
+      var sp = { x: toScreenX(n), y: toScreenY(an) };
+      if (sp.x >= -20 && sp.x <= W + 20 && sp.y > -20 && sp.y < H + 20) {
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = rgba(f.color, 0.45); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(sp.x, 54); ctx.lineTo(sp.x, H); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(8), 0, Math.PI * 2); ctx.fillStyle = rgba(f.color, 0.2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(5), 0, Math.PI * 2); ctx.fillStyle = f.color; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      }
+    }
+    ctx.restore();
+    syncLimitBar();
   }
 
   /* pointerdown helper: edge hit (draggable kinds) wins; otherwise interior of a closed shape */
@@ -5937,6 +6295,27 @@
         schedule();
       });
     }
+    var cBtn = $('#coordBtn');
+    if (cBtn) {
+      cBtn.classList.toggle('on', showCoords);
+      cBtn.addEventListener('click', function () {
+        showCoords = !showCoords;
+        cBtn.classList.toggle('on', showCoords);
+        try { localStorage.setItem(COORD_KEY, showCoords ? '1' : '0'); } catch (_) {}
+        toast(showCoords ? '已开启点坐标读数：所有点显示 (x, y)' : '已关闭点坐标读数（选中点仍显示坐标）', 1500);
+        schedule();
+      });
+    }
+    var miInp = $('#miniInput');
+    if (miInp) {
+      miInp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      miInp.addEventListener('keydown', function (ev) {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); closeMiniInput(true); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); closeMiniInput(false); }
+      });
+      miInp.addEventListener('blur', function () { if (miniEdit) closeMiniInput(true); });
+    }
     var bmb = $('#boxModeBtn');
     if (bmb) {
       bmb.classList.toggle('on', boxMode);
@@ -5960,6 +6339,13 @@
         schedule();
       });
     }
+    var lbN = $('#lbN');
+    if (lbN) lbN.addEventListener('input', function () { if (limitDemo) { limitDemo.n = clamp(Number(lbN.value) || 1, 1, 300); syncLimitBar(); schedule(); } });
+    var lbEps = $('#lbEps');
+    if (lbEps) lbEps.addEventListener('change', function () { if (limitDemo) { limitDemo.eps = Number(lbEps.value) || 0.05; syncLimitBar(); schedule(); } });
+    var lbPlay = $('#lbPlay'); if (lbPlay) lbPlay.addEventListener('click', toggleLimitPlay);
+    var lbClose = $('#lbClose'); if (lbClose) lbClose.addEventListener('click', closeSeqLimitDemo);
+    var lbBar = $('#limitBar'); if (lbBar) lbBar.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
     var vr = $('#viewReset');
     if (vr) vr.addEventListener('click', resetView2D);
     var scAdd = $('#sceneAdd');
@@ -6392,6 +6778,7 @@
         tool: tool,
         recog: recogLevel,
         boxMode: boxMode,
+        coords: showCoords,
         hand: scene.items.filter(function (i) { return !!i.hand; }).length,
         locks: scene.items.filter(function (i) { return !!i.lock; }).length,
         measures: showMeasures,
@@ -6402,7 +6789,8 @@
         texts: scene.items.filter(function (i) { return i.kind === 'text'; }).map(function (i) { return { id: i.id, text: i.text, x: i.x, y: i.y }; }),
         angles: scene.items.filter(function (i) { return i.kind === 'angle'; }).map(function (i) { var g = angleGeom(i); return { id: i.id, deg: g ? Math.round(g.ang * 1800 / Math.PI) / 10 : null }; }),
         marks: scene.items.filter(function (i) { return i.marks && (i.marks.tick || i.marks.arrow); }).map(function (i) { return { id: i.id, kind: i.kind, tick: i.marks.tick || 0, arrow: i.marks.arrow || 0 }; }),
-        curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { fn: i.fn, x: i.x, y: i.y }; }),
+        curvePoints: scene.items.filter(function (i) { return i.kind === 'point' && i.dep === 'curve'; }).map(function (i) { return { id: i.id, fn: i.fn, x: i.x, y: i.y, dom: i.dom || null, lock: !!i.lock }; }),
+        tans: scene.items.filter(function (i) { return i.kind === 'tangent'; }).map(function (i) { var g = tangentGeom(i); return { id: i.id, point: i.point, k: g ? g.k : null }; }),
         conics: scene.items.filter(function (i) { return i.kind === 'conic'; }).map(function (i) { var g = conicGeom(i); return { id: i.id, e: Number(i.e) || 1, type: g ? g.kind : null, focus: i.focus, dir: i.dir }; }),
         loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),
         xforms: scene.items.filter(function (i) { return i.kind === 'xform'; }).map(function (i) { return { id: i.id, mode: i.mode, angle: i.angle, k: i.k, a: i.a, b: i.b, line: i.line, center: i.center }; }),
@@ -6412,6 +6800,8 @@
         curveLabels: showCurveLabels,
         paramAnims: Object.keys(paramAnims),
         params: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, params: f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max }; }) }; }),
+        asym: scene.funcs.filter(function (f) { return !!f.asym; }).map(function (f) { return f.expr; }),
+        limitDemo: limitDemo ? { expr: (findSeqById(limitDemo.seqId) || {}).expr || null, n: limitDemo.n, eps: limitDemo.eps, playing: !!limitDemo.playing } : null,
         analysis: analysis && analysis.result ? { fnId: analysis.fnId, items: analysis.result.items.slice(), axis: analysis.result.axis } : null,
         fnBuilder: fnBuild ? {
           view: fnBuild.view,
@@ -6456,7 +6846,11 @@
     recognizeWorld: recognizeWorld,
     setRecogLevel: setRecogLevel,
     setBoxMode: setBoxMode,
+    asymInfo: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { try { return detectAsymptotes(scene.funcs[i]); } catch (_) { return null; } } return null; },
     regularizeInk: regularizeInk,
+    asymToggle: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { toggleAsym(scene.funcs[i]); return !!scene.funcs[i].asym; } return null; },
+    seqLimitDemo: function (expr) { for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].expr === expr) { toggleSeqLimitDemo(scene.seqs[i]); return true; } return false; },
+    setLimitDemo: function (n, eps) { if (!limitDemo) return; if (n != null) limitDemo.n = clamp(Math.round(n), 1, 300); if (eps != null) limitDemo.eps = Number(eps) || 0.05; syncLimitBar(); schedule(); },
     openPanel: function () { openPanel(true); },
     closePanel: function () { openPanel(false); },
     setView: function (cx, cy, scale) { view.cx = cx; view.cy = cy; if (scale) view.scale = scale; schedule(); },

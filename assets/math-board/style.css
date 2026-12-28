@@ -786,3 +786,35 @@ body.touch-board #palette .pact, body.touch-board #palette .pdel { height: 34px;
   #palette .pdot { width: 32px; height: 32px; }
   #palette .pact, #palette .pdel { height: 32px; }
 }
+
+/* P1: mini input (curve-point domain etc.) */
+#miniInput {
+  position: absolute; left: 0; top: 0; z-index: 46; width: 250px; height: 36px; padding: 0 10px;
+  border: 2px solid var(--blue); border-radius: 10px; background: #fff; color: var(--ink);
+  font-size: 13px; font-family: var(--font); outline: none; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+  user-select: text; -webkit-user-select: text;
+}
+
+/* P1: sequence limit demo bar */
+#limitBar {
+  position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 26;
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; max-width: calc(100% - 24px);
+  background: rgba(255, 255, 255, 0.96); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  font-size: 12.5px; color: #334155; white-space: nowrap; overflow-x: auto; scrollbar-width: none;
+}
+#limitBar::-webkit-scrollbar { display: none; }
+#limitBar b { font-size: 12.5px; color: #1e293b; font-family: var(--math); }
+#limitBar label { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+#limitBar input[type=range] { width: 110px; vertical-align: middle; }
+#limitBar button { height: 26px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 700; color: #334155; cursor: pointer; white-space: nowrap; }
+#limitBar button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+#limitBar select { height: 24px; border-radius: 7px; border: 1px solid var(--line); font-size: 12px; background: #fff; }
+#lbInfo { font-family: var(--mono); font-size: 12px; color: #334155; white-space: nowrap; }
+.fcard-btn {
+  height: 28px; border-radius: 8px; border: 1px dashed rgba(47, 107, 255, 0.35);
+  background: rgba(47, 107, 255, 0.05); color: var(--blue-deep); font-size: 11.5px; font-weight: 800;
+  padding: 0 10px; margin-right: 6px; cursor: pointer;
+}
+.fcard-btn.on { background: var(--blue); border-color: var(--blue); border-style: solid; color: #fff; }
+body.touch-board .fcard-btn { height: 36px; font-size: 12.5px; }
