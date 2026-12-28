@@ -33,6 +33,33 @@
   function distPointSegXY(px, py, ax, ay, bx, by) {
     return distPointSeg({ x: px, y: py }, { x: ax, y: ay }, { x: bx, y: by });
   }
+  function rrect(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+  function collectFreeRoots(ids) {
+    var seen = {}, out = [], stack = (ids || []).slice();
+    while (stack.length) {
+      var id = stack.pop();
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      var it = getItem(id);
+      if (!it) continue;
+      if (it.kind === 'point') {
+        if (!it.dep) { if (out.indexOf(it) < 0) out.push(it); }
+        else refsOf(it).forEach(function (r) { stack.push(r); });
+      } else {
+        refsOf(it).forEach(function (r) { stack.push(r); });
+      }
+    }
+    return out;
+  }
   function distPointLine(p, a, b) {
     var dx = b.x - a.x, dy = b.y - a.y;
     var L = Math.hypot(dx, dy);
@@ -56,6 +83,27 @@
   try { if (localStorage.getItem(PROJ_KEY) === '1') projectorMode = true; } catch (_) {}
   var markMode = 'tick';
   var textEdit = null, textDrag = null;
+  var DOCK_KEY = 'labfloat.mathboard.dock';
+  var fnDockCollapsed = false;
+  try { fnDockCollapsed = localStorage.getItem(DOCK_KEY) === '0'; } catch (_) {}
+  var dockPreview = null;
+  var CURVE_LABEL_KEY = 'labfloat.mathboard.curvelabels';
+  var showCurveLabels = true;
+  try { if (localStorage.getItem(CURVE_LABEL_KEY) === '0') showCurveLabels = false; } catch (_) {}
+  var AUTO_RETURN_KEY = 'labfloat.mathboard.autoreturn';
+  var autoReturn = true;
+  try { if (localStorage.getItem(AUTO_RETURN_KEY) === '0') autoReturn = false; } catch (_) {}
+  var FN_RETAIN_KEY = 'labfloat.mathboard.fnretain';
+  var fnRetainParams = true;
+  try { if (localStorage.getItem(FN_RETAIN_KEY) === '0') fnRetainParams = false; } catch (_) {}
+  var paramAnims = {};
+  var paramAnimRaf = 0, paramAnimLast = 0;
+  var PS_COLLAPSE_KEY = 'labfloat.mathboard.pscollapsed';
+  var psCollapsed = false;
+  try { psCollapsed = localStorage.getItem(PS_COLLAPSE_KEY) === '1'; } catch (_) {}
+  var objDrag = null;
+  var AUTO_STICKY_TOOLS = ['move', 'point', 'pen', 'eraser', 'text', 'mark', 'midpoint', 'xform'];
+  var OBJ_DRAG_KINDS = ['segment', 'line', 'circle', 'ellipse', 'polygon', 'angle', 'conic'];
 
   /* ============================== state ============================== */
   var scene = { items: [], funcs: [], seqs: [], nextId: 1, map: new Map() };
@@ -974,9 +1022,10 @@
     if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
       view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
     }
-    selection = null; pending.points = []; pending.objs = []; fx = null;
+    selection = null; pending.points = []; pending.objs = []; fx = null; objDrag = null;
+    stopParamAnims(true);
     computeAll();
-    renderFnList(); renderSeqList(); renderConicList(); renderXformList(); updateEmpty(); updateDelBtn(); updateHistBtns();
+    renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip(); updateEmpty(); updateDelBtn(); updateHistBtns();
     schedule();
   }
   function undo() {
@@ -1024,7 +1073,8 @@
     fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null;
     hist = []; future = [];
     if (textEdit) cancelTextEditor();
-    renderFnList(); renderSeqList(); renderConicList(); renderXformList();
+    stopParamAnims(true);
+    renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip();
     updateEmpty(); updateDelBtn(); updateHistBtns();
     schedule();
   }
@@ -1267,6 +1317,59 @@
     }
     ctx.strokeStyle = f.color; ctx.lineWidth = lw(2.7); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.stroke();
+  }
+  function drawPreviewCurve(pv) {
+    if (!pv || !pv.compiled) return;
+    var sc = {};
+    for (var i = 0; i < pv.params.length; i++) sc[pv.params[i].name] = pv.params[i].value;
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = 'rgba(47, 107, 255, 0.55)';
+    ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    var pen = false, prevY = null;
+    for (var px = 0; px <= W; px += 2) {
+      var wx = (px - W / 2) / view.scale + view.cx;
+      sc.x = wx;
+      var y = pv.compiled.evaluate(sc);
+      if (!isFinite(y) || Math.abs(y) > 1e7) { pen = false; prevY = null; continue; }
+      var sy = toScreenY(y);
+      if (sy < -4000 || sy > H + 4000) { pen = false; prevY = null; continue; }
+      var brk = pen && prevY !== null && Math.abs(sy - prevY) > Math.max(H * 1.5, 800);
+      if (!pen || brk) ctx.moveTo(px, sy); else ctx.lineTo(px, sy);
+      pen = true; prevY = sy;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawFunctionLabels() {
+    if (!showCurveLabels) return;
+    for (var i = 0; i < scene.funcs.length; i++) {
+      var f = scene.funcs[i];
+      if (!f.show) continue;
+      var label = 'y = ' + f.expr;
+      ctx.font = '700 ' + fs(12) + 'px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+      var tw = Math.ceil(ctx.measureText(label).width) + 14, th = Math.round(lw(22));
+      var anchor = null;
+      var fractions = [0.86, 0.72, 0.58, 0.44, 0.30, 0.16];
+      for (var k = 0; k < fractions.length && !anchor; k++) {
+        var px = clamp(W * fractions[k], tw + 8, Math.max(tw + 8, W - tw - 8));
+        var wx = (px - W / 2) / view.scale + view.cx;
+        var wy = curveValue(f, wx);
+        if (!isFinite(wy)) continue;
+        var sy = toScreenY(wy);
+        if (sy > 64 && sy < Math.max(80, H - 150)) anchor = { x: px, y: sy };
+      }
+      if (!anchor) continue;
+      var bx = clamp(anchor.x, 6, Math.max(6, W - tw - 6));
+      var by = clamp(anchor.y - th - 8, 56, Math.max(56, H - th - 150));
+      rrect(ctx, bx, by, tw, th, 7);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+      ctx.strokeStyle = rgba(f.color, 0.42); ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = f.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + tw / 2, by + th / 2 + 0.5);
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
   }
   function computeSeqTerms(f, nMax) {
     var out = [NaN];
@@ -1870,9 +1973,11 @@
     if (mode3d) { draw3D(); return; }
     drawGrid();
     for (var i = 0; i < scene.funcs.length; i++) drawFunctionLine(scene.funcs[i]);
+    if (dockPreview) drawPreviewCurve(dockPreview);
     for (var j = 0; j < scene.seqs.length; j++) drawSequence(scene.seqs[j]);
     drawItems();
     drawMeasures();
+    drawFunctionLabels();
     if (stroke && stroke.pts.length > 1) {
       ctx.beginPath();
       var p0 = stroke.pts[0]; ctx.moveTo(p0.x, p0.y);
@@ -2329,7 +2434,7 @@
     computeAll();
     refreshLoci();
     updateEmpty(); updateDelBtn(); updateHistBtns();
-    renderConicList(); renderXformList();
+    renderConicList(); renderXformList(); renderParamStrip();
     persist();
     schedule();
   }
@@ -2363,6 +2468,7 @@
     pushHistory();
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.map = new Map();
     selection = null; pending.points = []; pending.objs = []; fx = null;
+    stopParamAnims(true);
     renderFnList(); renderSeqList();
     afterChange();
     toast('已清空画板', 4500, '撤销', function () { undo(); });
@@ -2396,8 +2502,8 @@
     pending.points = [];
     if (ids.length < 3) return;
     pushHistory();
-    addItem({ kind: 'polygon', pts: ids, color: ACCENT });
-    afterChange();
+    var madePoly = addItem({ kind: 'polygon', pts: ids, color: ACCENT });
+    finishTool(madePoly.id);
   }
 
   var HINTS = {
@@ -2461,6 +2567,11 @@
     syncToolButtons();
   }
   function closePopoverMenusFor(except) { if (except) return; }
+  function closeDisplayMenu() {
+    var m = $('#displayMenu'), b = $('#displayBtn');
+    if (m) m.hidden = true;
+    if (b) { b.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }
+  }
   function resetView2D() {
     view.cx = 0; view.cy = 0; view.scale = 64;
     schedule();
@@ -2505,7 +2616,7 @@
     return null;
   }
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = []; pending.xf = null;
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null;
     if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
@@ -2576,10 +2687,11 @@
         var a = pending.points[0], b = pending.points[1];
         pending.points = [];
         if (a === b) { toast('需要两个不同的点'); updateHint(); schedule(); return; }
-        if (tool === 'segment') addItem({ kind: 'segment', p1: a, p2: b, color: ACCENT });
-        else if (tool === 'line') addItem({ kind: 'line', def: { type: '2p', p1: a, p2: b }, color: ACCENT });
-        else addItem({ kind: 'circle', p1: a, p2: b, color: ACCENT });
-        afterChange();
+        var madeSL = null;
+        if (tool === 'segment') madeSL = addItem({ kind: 'segment', p1: a, p2: b, color: ACCENT });
+        else if (tool === 'line') madeSL = addItem({ kind: 'line', def: { type: '2p', p1: a, p2: b }, color: ACCENT });
+        else madeSL = addItem({ kind: 'circle', p1: a, p2: b, color: ACCENT });
+        finishTool(madeSL.id);
       } else { updateHint(); afterChange(); }
       return;
     }
@@ -2635,8 +2747,8 @@
         var bi = 0, bd = Infinity;
         for (var i = 0; i < pts.length; i++) { var sp = toScreen(pts[i]); var dd = Math.hypot(sp.x - s.x, sp.y - s.y); if (dd < bd) { bd = dd; bi = i; } }
         pushHistory();
-        addItem({ kind: 'point', dep: 'inter', a: A.id, b: B.id, idx: bi, color: ACCENT });
-        computeAll(); afterChange();
+        var ipNew = addItem({ kind: 'point', dep: 'inter', a: A.id, b: B.id, idx: bi, color: ACCENT });
+        finishTool(ipNew.id);
       } else { updateHint(); schedule(); }
       return;
     }
@@ -2649,8 +2761,8 @@
       }
       var lineId = pending.objs[0]; pending.objs = [];
       var pid3 = pickOrCreatePoint(s, w);
-      addItem({ kind: 'line', def: { type: tool === 'perp' ? 'perp' : 'para', pt: pid3, line: lineId }, color: ACCENT });
-      afterChange();
+      var lineNew = addItem({ kind: 'line', def: { type: tool === 'perp' ? 'perp' : 'para', pt: pid3, line: lineId }, color: ACCENT });
+      finishTool(lineNew.id);
       return;
     }
     if (tool === 'conic') {
@@ -2671,8 +2783,8 @@
       var dirHit = hitKind(s, 16, ['line', 'segment']);
       if (!dirHit) { toast('请点一条直线或线段作为准线', 1500); return; }
       pending.objs = [];
-      addItem({ kind: 'conic', focus: focusId, dir: dirHit.id, e: 1, color: ACCENT });
-      afterChange();
+      var conicNew = addItem({ kind: 'conic', focus: focusId, dir: dirHit.id, e: 1, color: ACCENT });
+      finishTool(conicNew.id);
       toast('已创建圆锥曲线（e = 1 抛物线）；在右侧面板拖动 e 可变为椭圆 / 双曲线', 2500);
       return;
     }
@@ -2758,7 +2870,7 @@
       if (pending.points.length === 3) {
         var idsA = pending.points.slice(); pending.points = [];
         var angNew = addItem({ kind: 'angle', a: idsA[0], b: idsA[1], c: idsA[2], color: ACCENT });
-        afterChange();
+        finishTool(angNew.id);
         var agT = angleGeom(angNew);
         toast(agT ? '已标注角度 ' + (Math.round(agT.ang * 1800 / Math.PI) / 10) + '°' : '已创建角度', 1700);
       } else { afterChange(); updateHint(); }
@@ -2800,8 +2912,8 @@
         return;
       }
       pushHistory();
-      addItem({ kind: 'locus', point: qid, driver: lp.id, color: ACCENT, pts: [] });
-      afterChange();
+      var locNew = addItem({ kind: 'locus', point: qid, driver: lp.id, color: ACCENT, pts: [] });
+      finishTool(locNew.id);
       toast('已生成轨迹：拖动驱动点即可看到动点经过的路径', 1700);
       return;
     }
@@ -2837,6 +2949,7 @@
   var FN_TEMPLATES = [
     {
       id: 'linear', name: '一次函数', form: 'y = kx + b',
+      paramExpr: 'k*x + b',
       defaults: { k: 2, b: 1 },
       parts: ['y = ', { s: 'k', sign: 'coef', label: 'k' }, 'x', { s: 'b', sign: 'plus', label: 'b' }],
       build: function (v) { return fbAdd(fbCoef(v.k, 'x'), v.b); },
@@ -2844,6 +2957,7 @@
     },
     {
       id: 'quadv', name: '二次函数（顶点式）', form: 'y = a(x−h)² + k',
+      paramExpr: 'a*(x - h)^2 + k',
       defaults: { a: 1, h: 1, k: -2 },
       parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '(x', { s: 'h', sign: 'minus', label: 'h' }, ')²', { s: 'k', sign: 'plus', label: 'k' }],
       build: function (v) { return fbAdd(fbCoef(v.a, '(' + fbShift(v.h) + ')^2'), v.k); },
@@ -2851,6 +2965,7 @@
     },
     {
       id: 'quadg', name: '二次函数（一般式）', form: 'y = ax² + bx + c',
+      paramExpr: 'a*x^2 + b*x + c',
       defaults: { a: 1, b: -2, c: -3 },
       parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, 'x²', { s: 'b', sign: 'plus', label: 'b' }, 'x', { s: 'c', sign: 'plus', label: 'c' }],
       build: function (v) { return fbAdd(fbAddCoef(fbCoef(v.a, 'x^2'), v.b, 'x'), v.c); },
@@ -2858,6 +2973,7 @@
     },
     {
       id: 'inverse', name: '反比例函数', form: 'y = k / x',
+      paramExpr: 'k/x',
       defaults: { k: 2 },
       parts: ['y = ', { s: 'k', sign: 'coef', label: 'k' }, ' / x'],
       build: function (v) {
@@ -2870,6 +2986,7 @@
     },
     {
       id: 'power', name: '幂函数', form: 'y = x^a',
+      paramExpr: 'x^(a)',
       defaults: { a: 3 },
       parts: ['y = x', { s: 'a', sign: 'coef', label: '指数 a', cls: 'sup' }],
       build: function (v) { return 'x^(' + fbNum(v.a) + ')'; },
@@ -2877,6 +2994,7 @@
     },
     {
       id: 'exp', name: '指数函数', form: 'y = aˣ',
+      paramExpr: 'a^x',
       defaults: { a: 2 },
       parts: ['y = ', { s: 'a', sign: 'coef', label: '底数 a' }, { sup: 'x' }],
       build: function (v) { return fbNum(v.a) + '^x'; },
@@ -2888,6 +3006,7 @@
     },
     {
       id: 'log', name: '对数函数', form: 'y = logₐ x',
+      paramExpr: 'log(x, a)',
       defaults: { a: 2 },
       parts: ['y = log', { s: 'a', sign: 'coef', label: '底数 a', cls: 'sub' }, ' x'],
       build: function (v) { return 'log(x, ' + fbNum(v.a) + ')'; },
@@ -2899,6 +3018,7 @@
     },
     {
       id: 'sine', name: '正弦型函数', form: 'y = A sin(ωx + φπ)',
+      paramExpr: 'A*sin(w*x + p*pi)',
       defaults: { A: 2, w: 1, p: 0 },
       parts: ['y = ', { s: 'A', sign: 'coef', label: '振幅 A' }, ' sin(', { s: 'w', sign: 'coef', label: 'ω' }, 'x', { s: 'p', sign: 'plus', label: 'φ（×π）' }, 'π)'],
       build: function (v) { var inner = fbAddCoef(fbCoef(v.w, 'x'), v.p, 'pi'); return fbCoef(v.A, 'sin(' + inner + ')'); },
@@ -2911,6 +3031,7 @@
     },
     {
       id: 'cosine', name: '余弦型函数', form: 'y = A cos(ωx + φπ)',
+      paramExpr: 'A*cos(w*x + p*pi)',
       defaults: { A: 1, w: 2, p: 0 },
       parts: ['y = ', { s: 'A', sign: 'coef', label: '振幅 A' }, ' cos(', { s: 'w', sign: 'coef', label: 'ω' }, 'x', { s: 'p', sign: 'plus', label: 'φ（×π）' }, 'π)'],
       build: function (v) { var inner = fbAddCoef(fbCoef(v.w, 'x'), v.p, 'pi'); return fbCoef(v.A, 'cos(' + inner + ')'); },
@@ -2923,6 +3044,7 @@
     },
     {
       id: 'abs', name: '绝对值函数', form: 'y = a|x − h| + k',
+      paramExpr: 'a*abs(x - h) + k',
       defaults: { a: 1, h: 0, k: 0 },
       parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '|x', { s: 'h', sign: 'minus', label: 'h' }, '|', { s: 'k', sign: 'plus', label: 'k' }],
       build: function (v) { return fbAdd(fbCoef(v.a, 'abs(' + fbShift(v.h) + ')'), v.k); },
@@ -2930,6 +3052,7 @@
     },
     {
       id: 'sqrt', name: '根式函数', form: 'y = a√(x − h) + k',
+      paramExpr: 'a*sqrt(x - h) + k',
       defaults: { a: 1, h: 0, k: 0 },
       parts: ['y = ', { s: 'a', sign: 'coef', label: 'a' }, '√(x', { s: 'h', sign: 'minus', label: 'h' }, ')', { s: 'k', sign: 'plus', label: 'k' }],
       build: function (v) { return fbAdd(fbCoef(v.a, 'sqrt(' + fbShift(v.h) + ')'), v.k); },
@@ -3122,14 +3245,18 @@
   function fnGenerate() {
     if (!fnBuild || fnBuild.view !== 'edit' || !fnBuild.tpl) return;
     var tpl = fnBuild.tpl, vals = fnDraftValues();
-    var err = tpl.check ? tpl.check(vals) : null;
-    if (err) { setFnNote(err, true); return; }
-    var expr = tpl.build(vals);
+    var retain = fnRetainParams && !!tpl.paramExpr;
+    if (!retain) {
+      var err = tpl.check ? tpl.check(vals) : null;
+      if (err) { setFnNote(err, true); return; }
+    }
+    var expr = retain ? tpl.paramExpr : tpl.build(vals);
     try { compileExpr(expr, 'x'); } catch (e) { setFnNote('表达式有误：' + e.message, true); return; }
-    var f = addFunction(expr);
+    var f = addFunction(expr, retain ? { params: vals } : null);
     if (!f) { setFnNote('生成失败，请检查参数', true); return; }
     closeFnBuilder();
-    toast('已添加 y = ' + f.expr, 1600);
+    if (retain) toast('已添加带参数的 ' + f.expr + '，可在左侧参数条拖动 / 播放（再点一次生成可改回具体数值）', 2400);
+    else toast('已添加 y = ' + f.expr, 1600);
   }
   function handleFnBuilderKey(e) {
     if (!fnBuild) return false;
@@ -3192,6 +3319,18 @@
     var back = $('#fbBack'); if (back) back.addEventListener('click', showFnTemplateList);
     var modal = $('#fnBuilder');
     if (modal) modal.addEventListener('click', function (ev) { if (ev.target === modal) closeFnBuilder(); });
+    var rt = $('#fbRetain');
+    if (rt) {
+      rt.classList.toggle('on', fnRetainParams);
+      rt.textContent = fnRetainParams ? '✓ 保留参数（生成后可用滑块 / 播放调参）' : '○ 保留参数（当前：直接代入数字）';
+      rt.addEventListener('click', function () {
+        fnRetainParams = !fnRetainParams;
+        rt.classList.toggle('on', fnRetainParams);
+        rt.textContent = fnRetainParams ? '✓ 保留参数（生成后可用滑块 / 播放调参）' : '○ 保留参数（当前：直接代入数字）';
+        try { localStorage.setItem(FN_RETAIN_KEY, fnRetainParams ? '1' : '0'); } catch (_) {}
+        setFnNote(fnRetainParams ? '生成后带参数滑块（a / h / k 可拖动、可播放动画）' : '将把填写的数值直接代入表达式', false);
+      });
+    }
   }
 
   /* ============================== handwriting pad (ink -> LaTeX -> expression) ============================== */
@@ -3590,18 +3729,155 @@
   }
 
   /* ============================== panel & lists ============================== */
+  function findParamOwner(fid) {
+    for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].id === fid) return scene.funcs[i];
+    for (var j = 0; j < scene.seqs.length; j++) if (scene.seqs[j].id === fid) return scene.seqs[j];
+    return null;
+  }
+  function syncParamUI(f, p) {
+    if (!f || !p) return;
+    var fid = f.id, name = p.name, txt = Number(p.value).toFixed(1);
+    var inputs = document.querySelectorAll('[data-fid="' + fid + '"][data-pname="' + name + '"]');
+    for (var i = 0; i < inputs.length; i++) {
+      var node = inputs[i];
+      if (node.tagName === 'INPUT') { if (document.activeElement !== node) node.value = String(p.value); }
+      else if (node.dataset.role === 'pval') node.textContent = txt;
+    }
+    var psr = document.querySelector('.ps-row[data-fid="' + fid + '"][data-pname="' + name + '"]');
+    if (psr) {
+      var rng = psr.querySelector('input[type="range"]');
+      if (rng && document.activeElement !== rng) rng.value = String(p.value);
+      var pv = psr.querySelector('.ps-val'); if (pv) pv.textContent = txt;
+    }
+  }
+  function anyParamAnim() {
+    for (var k in paramAnims) if (Object.prototype.hasOwnProperty.call(paramAnims, k)) return true;
+    return false;
+  }
+  function stopParamAnims(skipRender) {
+    paramAnims = {};
+    if (paramAnimRaf) { cancelAnimationFrame(paramAnimRaf); paramAnimRaf = 0; }
+    if (!skipRender) renderParamStrip();
+  }
+  function startParamAnimLoop() {
+    if (paramAnimRaf) return;
+    paramAnimLast = 0;
+    var step = function (ts) {
+      paramAnimRaf = 0;
+      if (!anyParamAnim()) { schedule(); return; }
+      var dt = paramAnimLast ? Math.min(0.06, Math.max(0.004, (ts - paramAnimLast) / 1000)) : 0.016;
+      paramAnimLast = ts;
+      var dirty = false;
+      var keys = Object.keys(paramAnims);
+      for (var ki = 0; ki < keys.length; ki++) {
+        var key = keys[ki];
+        var cut = key.lastIndexOf('|');
+        if (cut < 0) { delete paramAnims[key]; continue; }
+        var f = findParamOwner(key.slice(0, cut));
+        var pname = key.slice(cut + 1);
+        var p = null;
+        if (f) { for (var pi = 0; pi < f.params.length; pi++) if (f.params[pi].name === pname) { p = f.params[pi]; break; } }
+        var st = paramAnims[key];
+        if (!f || !p || !st) { delete paramAnims[key]; continue; }
+        var span = Math.max(1e-6, p.max - p.min);
+        var delta = span * dt / 2.6 * (st.dir || 1);
+        var nv = Number(p.value) + delta;
+        if (nv >= p.max) { nv = p.max; st.dir = -1; }
+        else if (nv <= p.min) { nv = p.min; st.dir = 1; }
+        p.value = Math.round(nv * 1e4) / 1e4;
+        syncParamUI(f, p);
+        if (f.kind === 'seq') updateSeqMeta(f);
+        dirty = true;
+      }
+      if (dirty) {
+        computeAll();
+        schedule();
+        paramAnimRaf = requestAnimationFrame(step);
+      } else {
+        renderParamStrip();
+      }
+    };
+    paramAnimRaf = requestAnimationFrame(step);
+  }
+  function renderParamStrip() {
+    var strip = $('#paramStrip'); if (!strip) return;
+    var body = $('#psBody'); if (!body) return;
+    var all = [];
+    scene.funcs.forEach(function (f) { if (f.params && f.params.length) all.push(f); });
+    scene.seqs.forEach(function (f) { if (f.params && f.params.length) all.push(f); });
+    strip.hidden = !all.length || mode3d;
+    strip.classList.toggle('collapsed', psCollapsed);
+    var colBtn = $('#psCollapse'); if (colBtn) colBtn.textContent = psCollapsed ? '展开' : '收起';
+    body.textContent = '';
+    all.forEach(function (f) {
+      var blk = el('div', 'ps-fn');
+      var head = el('div', 'ps-fnhead');
+      var dot = el('span', 'dot'); dot.style.background = f.color || ACCENT;
+      head.appendChild(dot);
+      head.appendChild(el('span', null, (f.kind === 'seq' ? 'aₙ = ' : 'y = ') + f.expr));
+      blk.appendChild(head);
+      f.params.forEach(function (p) {
+        var row = el('div', 'ps-row');
+        row.dataset.fid = f.id; row.dataset.pname = p.name;
+        row.appendChild(el('span', 'ps-name', p.name));
+        var minus = el('button', null, '−'); minus.type = 'button'; minus.title = '减小 ' + p.name;
+        var rng = document.createElement('input'); rng.type = 'range'; rng.min = p.min; rng.max = p.max; rng.step = p.step; rng.value = p.value;
+        var plus = el('button', null, '＋'); plus.type = 'button'; plus.title = '增大 ' + p.name;
+        var val = el('span', 'ps-val', Number(p.value).toFixed(1));
+        var play = el('button', 'play', '▶'); play.type = 'button';
+        play.title = '播放：让 ' + p.name + ' 在 [' + p.min + ', ' + p.max + '] 之间往返变化，再点暂停';
+        var key = f.id + '|' + p.name;
+        if (paramAnims[key]) play.classList.add('on');
+        var busy = false;
+        var startEdit = function () { if (!busy) { pushHistory(); busy = true; } };
+        var commit = function (v) {
+          p.value = clamp(Math.round(v * 1e4) / 1e4, p.min, p.max);
+          if (f.kind === 'seq') updateSeqMeta(f);
+          syncParamUI(f, p);
+          computeAll();
+          refreshLoci();
+          schedule();
+        };
+        rng.addEventListener('pointerdown', startEdit);
+        rng.addEventListener('keydown', startEdit);
+        rng.addEventListener('input', function () { startEdit(); var v = parseFloat(rng.value); if (isFinite(v)) commit(v); });
+        rng.addEventListener('change', function () { busy = false; refreshLoci(); persist(); });
+        minus.addEventListener('click', function () { startEdit(); busy = false; delete paramAnims[key]; commit(Number(p.value) - p.step); persist(); });
+        plus.addEventListener('click', function () { startEdit(); busy = false; delete paramAnims[key]; commit(Number(p.value) + p.step); persist(); });
+        play.addEventListener('click', function () {
+          if (paramAnims[key]) {
+            delete paramAnims[key]; play.classList.remove('on');
+            persist();
+            if (!anyParamAnim()) { schedule(); }
+            return;
+          }
+          pushHistory();
+          paramAnims[key] = { dir: 1 };
+          play.classList.add('on');
+          startParamAnimLoop();
+          toast('▶ ' + p.name + ' 开始变化（再点 ▶ 暂停）', 1300);
+        });
+        row.appendChild(minus); row.appendChild(rng); row.appendChild(plus); row.appendChild(val); row.appendChild(play);
+        blk.appendChild(row);
+      });
+      body.appendChild(blk);
+    });
+  }
   function paramRow(p, owner) {
     var row = el('div', 'prow');
     row.appendChild(el('label', null, p.name));
     var inp = document.createElement('input');
     inp.type = 'range'; inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = p.value;
+    if (owner && owner.id) { inp.dataset.fid = owner.id; inp.dataset.pname = p.name; }
     var val = el('b', null, Number(p.value).toFixed(1));
+    if (owner && owner.id) { val.dataset.fid = owner.id; val.dataset.pname = p.name; val.dataset.role = 'pval'; }
     var busy = false;
     inp.addEventListener('pointerdown', function () { if (!busy) { pushHistory(); busy = true; } });
     inp.addEventListener('keydown', function () { if (!busy) { pushHistory(); busy = true; } });
     inp.addEventListener('input', function () {
       p.value = parseFloat(inp.value); val.textContent = Number(p.value).toFixed(1);
       if (owner && owner.kind === 'seq') updateSeqMeta(owner);
+      if (owner) syncParamUI(owner, p);
       computeAll(); schedule();
     });
     inp.addEventListener('change', function () { busy = false; refreshLoci(); persist(); });
@@ -3792,13 +4068,18 @@
       box.appendChild(card);
     });
   }
-  function addFunction(expr) {
+  function addFunction(expr, opts) {
     var c;
     try { c = compileExpr(expr, 'x'); } catch (err) { toast('表达式有误：' + err.message, 2200); return null; }
     pushHistory();
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var initP = o.params && typeof o.params === 'object' ? o.params : null;
     var f = {
-      id: nid('f'), kind: 'func', expr: preprocess(expr), color: COLORS[scene.funcs.length % COLORS.length], show: true,
-      params: c.params.map(function (k) { return { name: k, value: 1, min: -5, max: 5, step: 0.1 }; }),
+      id: nid('f'), kind: 'func', expr: preprocess(expr), color: o.color || COLORS[scene.funcs.length % COLORS.length], show: true,
+      params: c.params.map(function (k) {
+        var dv = initP && initP[k] !== undefined && isFinite(Number(initP[k])) ? Number(initP[k]) : 1;
+        return { name: k, value: clamp(dv, -5, 5), min: -5, max: 5, step: 0.1 };
+      }),
       compiled: c
     };
     scene.funcs.push(f);
@@ -3945,6 +4226,56 @@
     }
   }
 
+  /* ============================== bottom function dock & finish tool ============================== */
+  function updateDockUI() {
+    var dock = $('#fnDock'), show = $('#fdShow');
+    if (!dock) return;
+    dock.classList.toggle('collapsed', fnDockCollapsed);
+    if (show) show.hidden = !fnDockCollapsed;
+  }
+  function updateDockPreview() {
+    var inp = $('#fdInput'), errEl = $('#fdErr'), dock = $('#fnDock');
+    if (!inp) return;
+    var raw = inp.value.trim();
+    dockPreview = null;
+    if (!raw) { if (errEl) errEl.textContent = ''; if (dock) dock.classList.remove('bad'); schedule(); return; }
+    var c;
+    try { c = compileExpr(raw, 'x'); }
+    catch (err) {
+      if (errEl) errEl.textContent = '✗ ' + (err && err.message ? err.message : '有误');
+      if (dock) dock.classList.add('bad');
+      schedule(); return;
+    }
+    if (errEl) errEl.textContent = '';
+    if (dock) dock.classList.remove('bad');
+    dockPreview = { expr: preprocess(raw), compiled: c, params: c.params.map(function (k) { return { name: k, value: 1 }; }) };
+    schedule();
+  }
+  function commitFnDock() {
+    var inp = $('#fdInput'); if (!inp) return;
+    var v = inp.value.trim();
+    if (!v) { toast('请输入函数表达式，如 2x + 1', 1400); return; }
+    var f = addFunction(v);
+    if (!f) return;
+    inp.value = '';
+    dockPreview = null;
+    var errEl = $('#fdErr'); if (errEl) errEl.textContent = '';
+    var dock = $('#fnDock'); if (dock) dock.classList.remove('bad');
+    schedule();
+  }
+  function finishTool(madeId) {
+    if (madeId) { selection = madeId; updateDelBtn(); }
+    afterChange();
+    if (autoReturn && AUTO_STICKY_TOOLS.indexOf(tool) < 0) setTool('move');
+    schedule();
+  }
+  function updateAutoReturnUI() {
+    var btn = $('#autoReturnToggle');
+    if (!btn) return;
+    btn.classList.toggle('on', autoReturn);
+    var b = btn.querySelector('b'); if (b) b.textContent = (autoReturn ? '✓ ' : '○ ') + '完成后自动回到选择';
+  }
+
   /* ============================== pointer input ============================== */
   function evPos(e) {
     var r = cv.getBoundingClientRect();
@@ -3977,6 +4308,7 @@
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     var s = evPos(e);
     if (toolMenuOpen) closeToolMenu();
+    closeDisplayMenu();
     closeSceneMenu();
     if (mode3d) {
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -3996,7 +4328,7 @@
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
     if (pointers.size === 2) {
-      stroke = null; drag = null; pan = null; tap = null;
+      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null;
       var arr = Array.from(pointers.values());
       beginGesture(arr[0], arr[1]);
       schedule();
@@ -4017,6 +4349,18 @@
       }
       var tHit = hitText(s);
       if (tHit) { textDrag = { id: tHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, wx0: tHit.x, wy0: tHit.y, moved: false, pushed: false }; return; }
+      var shapeHit = !p ? hitShape(s, 16) : null;
+      if (shapeHit && OBJ_DRAG_KINDS.indexOf(shapeHit.kind) >= 0) {
+        var roots = collectFreeRoots([shapeHit.id]);
+        if (roots.length) {
+          selection = shapeHit.id; updateDelBtn();
+          objDrag = { id: shapeHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y,
+            roots: roots.map(function (r) { return { it: r, x: r.x, y: r.y }; }), moved: false, pushed: false };
+          schedule();
+          return;
+        }
+      }
+      if (p) { selection = p.id; updateDelBtn(); schedule(); return; }
       tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false };
       return;
     }
@@ -4061,6 +4405,21 @@
       if (drag.moved) {
         if (!drag.pushed) { pushHistory(); drag.pushed = true; }
         dragPointTo(getItem(drag.id), toWorld(s));
+        schedule();
+      }
+      return;
+    }
+    if (objDrag) {
+      if (objDrag.pointerId !== e.pointerId) return;
+      if (!objDrag.moved && Math.hypot(s.x - objDrag.x0, s.y - objDrag.y0) > 3) objDrag.moved = true;
+      if (objDrag.moved) {
+        if (!objDrag.pushed) { pushHistory(); objDrag.pushed = true; }
+        var odx = (s.x - objDrag.x0) / view.scale, ody = -(s.y - objDrag.y0) / view.scale;
+        for (var orr = 0; orr < objDrag.roots.length; orr++) {
+          var rootI = objDrag.roots[orr];
+          rootI.it.x = rootI.x + odx; rootI.it.y = rootI.y + ody;
+        }
+        computeAll();
         schedule();
       }
       return;
@@ -4127,6 +4486,12 @@
       var td = textDrag; textDrag = null;
       selection = td.id; updateDelBtn();
       persist(); schedule(); return;
+    }
+    if (objDrag && objDrag.pointerId === e.pointerId) {
+      var od = objDrag; objDrag = null;
+      if (od.moved) { refreshLoci(); persist(); }
+      else { selection = od.id; updateDelBtn(); }
+      schedule(); return;
     }
     if (pan && pan.pointerId === e.pointerId) { pan = null; persist(); return; }
     if (tap && tap.pointerId === e.pointerId) {
@@ -4217,6 +4582,66 @@
     });
     $('#panelBtn').addEventListener('click', function () { openPanel(); });
     $('#panelClose').addEventListener('click', function () { openPanel(false); });
+    var displayBtn = $('#displayBtn'), displayMenu = $('#displayMenu');
+    if (displayBtn && displayMenu) {
+      displayBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = displayMenu.hidden;
+        displayMenu.hidden = !open;
+        displayBtn.classList.toggle('open', open);
+        displayBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      displayMenu.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      displayMenu.addEventListener('click', function (ev) {
+        var t = ev.target; while (t && t !== displayMenu && t.tagName !== 'BUTTON') t = t.parentNode;
+        if (t && t.id === 'exportBtn') closeDisplayMenu();
+      });
+      document.addEventListener('pointerdown', function (ev) {
+        if (displayMenu.hidden) return;
+        if (displayBtn.contains(ev.target) || displayMenu.contains(ev.target)) return;
+        closeDisplayMenu();
+      });
+    }
+    var clBtn = $('#curveLabelBtn');
+    if (clBtn) {
+      clBtn.classList.toggle('on', showCurveLabels);
+      clBtn.addEventListener('click', function () {
+        showCurveLabels = !showCurveLabels;
+        clBtn.classList.toggle('on', showCurveLabels);
+        try { localStorage.setItem(CURVE_LABEL_KEY, showCurveLabels ? '1' : '0'); } catch (_) {}
+        toast(showCurveLabels ? '已显示曲线标签 y = f(x)' : '已隐藏曲线标签', 1300);
+        schedule();
+      });
+    }
+    var fdIn = $('#fdInput');
+    if (fdIn) {
+      fdIn.addEventListener('input', updateDockPreview);
+      fdIn.addEventListener('keydown', function (ev) {
+        ev.stopPropagation();
+        if (ev.key === 'Enter') { ev.preventDefault(); commitFnDock(); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); fdIn.value = ''; updateDockPreview(); fdIn.blur(); }
+      });
+    }
+    var fdAddBtn = $('#fdAdd'); if (fdAddBtn) fdAddBtn.addEventListener('click', commitFnDock);
+    var fdTplBtn = $('#fdTpl'); if (fdTplBtn) fdTplBtn.addEventListener('click', function () { openFnBuilder(); });
+    var fdHwBtn = $('#fdHw'); if (fdHwBtn) fdHwBtn.addEventListener('click', openHwPad);
+    var fdHideBtn = $('#fdHide');
+    if (fdHideBtn) fdHideBtn.addEventListener('click', function () {
+      fnDockCollapsed = true; try { localStorage.setItem(DOCK_KEY, '0'); } catch (_) {}
+      updateDockUI();
+    });
+    var fdShowBtn = $('#fdShow');
+    if (fdShowBtn) fdShowBtn.addEventListener('click', function () {
+      fnDockCollapsed = false; try { localStorage.setItem(DOCK_KEY, '1'); } catch (_) {}
+      updateDockUI();
+      var fi = $('#fdInput'); if (fi) fi.focus();
+    });
+    var psCol = $('#psCollapse');
+    if (psCol) psCol.addEventListener('click', function () {
+      psCollapsed = !psCollapsed;
+      try { localStorage.setItem(PS_COLLAPSE_KEY, psCollapsed ? '1' : '0'); } catch (_) {}
+      renderParamStrip();
+    });
     var mBtn = $('#measureBtn');
     if (mBtn) {
       mBtn.classList.toggle('on', showMeasures);
@@ -4318,7 +4743,19 @@
         b.addEventListener('click', function () { closeToolMenu(); setTool(def.tool); });
         tm.appendChild(b);
       });
-      tm.appendChild(el('div', 'tmenu-foot', '快捷键：V 移动 · P 手绘 · E 橡皮 · T 点 · S 线段 · L 直线 · C 圆 · G 多边形 · Esc 取消 / 结束 · Ctrl+Z 撤销'));
+      var optBtn = document.createElement('button');
+      optBtn.type = 'button'; optBtn.id = 'autoReturnToggle'; optBtn.className = 'tmenu-opt';
+      optBtn.appendChild(el('b', null, '✓ 完成后自动回到选择'));
+      optBtn.appendChild(el('span', null, '关闭后保持当前工具，适合连续画多个图形（点 / 中点 / 文字等始终连续）'));
+      optBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        autoReturn = !autoReturn;
+        try { localStorage.setItem(AUTO_RETURN_KEY, autoReturn ? '1' : '0'); } catch (_) {}
+        updateAutoReturnUI();
+        toast(autoReturn ? '完成后自动回到选择' : '已关闭自动返回：保持当前工具连续构造', 1500);
+      });
+      tm.appendChild(optBtn);
+      tm.appendChild(el('div', 'tmenu-foot', '快捷键：V 移动 · P 手绘 · E 橡皮 · T 点 · S 线段 · L 直线 · C 圆 · G 多边形 · A 角度 · K 标记 · N 文字 · Esc 取消 / 结束 · Ctrl+Z 撤销'));
     }
     if (moreBtn) moreBtn.addEventListener('click', function (ev) {
       if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -4402,7 +4839,7 @@
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
+      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
     });
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
@@ -4428,6 +4865,9 @@
     sizeCanvas();
     setTool('move');
     loadScenes();
+    updateDockUI();
+    updateAutoReturnUI();
+    renderParamStrip();
   }
   init();
 
@@ -4455,6 +4895,11 @@
         loci: scene.items.filter(function (i) { return i.kind === 'locus'; }).map(function (i) { return { id: i.id, point: i.point, driver: i.driver, count: (i.pts || []).length }; }),
         xforms: scene.items.filter(function (i) { return i.kind === 'xform'; }).map(function (i) { return { id: i.id, mode: i.mode, angle: i.angle, k: i.k, a: i.a, b: i.b, line: i.line, center: i.center }; }),
         three: mode3d ? { shape: three.shape, yaw: three.yaw, pitch: three.pitch, zoom: three.zoom, auto: three.auto } : null,
+        fnDock: { preview: dockPreview ? dockPreview.expr : null, collapsed: fnDockCollapsed },
+        autoReturn: autoReturn,
+        curveLabels: showCurveLabels,
+        paramAnims: Object.keys(paramAnims),
+        params: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, params: f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max }; }) }; }),
         fnBuilder: fnBuild ? {
           view: fnBuild.view,
           template: fnBuild.tpl ? fnBuild.tpl.id : null,
@@ -4476,6 +4921,8 @@
       };
     },
     set3D: function (on) { if (on) enter3D(); else exit3D(); },
+    setAutoReturn: function (on) { autoReturn = !!on; updateAutoReturnUI(); },
+    setFnRetain: function (on) { fnRetainParams = !!on; var rt = $('#fbRetain'); if (rt) rt.classList.toggle('on', fnRetainParams); },
     addFunction: addFunction,
     addSequence: addSequence,
     openFnTemplates: openFnBuilder,
@@ -4496,6 +4943,6 @@
     toScreen: toScreen,
     toWorld: toWorld,
     dump: function () { return JSON.parse(JSON.stringify(scene.items)); },
-    setParam: function (expr, name, val) { var all = scene.funcs.concat(scene.seqs); for (var i = 0; i < all.length; i++) { if (all[i].expr === expr) { for (var k = 0; k < all[i].params.length; k++) if (all[i].params[k].name === name) all[i].params[k].value = val; computeAll(); schedule(); return true; } } return false; }
+    setParam: function (expr, name, val) { var all = scene.funcs.concat(scene.seqs); for (var i = 0; i < all.length; i++) { if (all[i].expr === expr) { for (var k = 0; k < all[i].params.length; k++) { if (all[i].params[k].name === name) { all[i].params[k].value = val; syncParamUI(all[i], all[i].params[k]); } } if (all[i].kind === 'seq') updateSeqMeta(all[i]); computeAll(); refreshLoci(); schedule(); return true; } } return false; }
   };
 })();

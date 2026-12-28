@@ -23,12 +23,18 @@
       <button class="hbtn" id="undoBtn" type="button" title="撤销">撤销</button>
       <button class="hbtn" id="redoBtn" type="button" title="重做">重做</button>
       <button class="hbtn" id="delBtn" type="button" title="删除选中对象">删除</button>
+      <div class="display-wrap">
+        <button class="hbtn" id="displayBtn" type="button" title="显示选项：标注 / 字母 / 曲线标签 / 投影 / 导出" aria-haspopup="menu" aria-expanded="false">显示 ▾</button>
+        <div id="displayMenu" role="menu" hidden>
+          <button class="dmenu-item" id="measureBtn" type="button" role="menuitemcheckbox">自动标注（边长 / 面积）</button>
+          <button class="dmenu-item" id="labelBtn" type="button" role="menuitemcheckbox">点字母 A B C</button>
+          <button class="dmenu-item" id="curveLabelBtn" type="button" role="menuitemcheckbox">曲线标签 y = f(x)</button>
+          <button class="dmenu-item" id="projBtn" type="button" role="menuitemcheckbox">投影大字号</button>
+          <button class="dmenu-item" id="exportBtn" type="button" role="menuitem">导出 PNG 图片</button>
+        </div>
+      </div>
       <button class="hbtn" id="clearBtn" type="button" title="清空画板">清空</button>
-      <button class="hbtn" id="measureBtn" type="button" title="显示所有图形的长度 / 半径 / 面积">标注</button>
-      <button class="hbtn" id="labelBtn" type="button" title="显示 / 隐藏点的字母标签（A、B、C…）">字母</button>
-      <button class="hbtn" id="projBtn" type="button" title="投影大字号：放大网格刻度、点径、线宽与标注">投影</button>
-      <button class="hbtn" id="exportBtn" type="button" title="导出当前画板为 PNG 图片">导出</button>
-      <button class="hbtn primary" id="panelBtn" type="button" title="函数、数列与圆锥曲线">函数 / 曲线</button>
+      <button class="hbtn primary" id="panelBtn" type="button" title="函数、数列、圆锥曲线与变换">函数 / 曲线</button>
     </div>
   </header>
 
@@ -37,7 +43,7 @@
 
     <div id="empty">
       <h3>手绘一个圆试试</h3>
-      <p>下方选「手绘」画圆、椭圆、线段、矩形或三角形，抬笔自动规整<br>右上角「函数 / 曲线」可输入 y = f(x)、aₙ，或用「模板输入 / 手写输入」生成函数</p>
+      <p>下方选「手绘」画圆、椭圆、线段、矩形或三角形，抬笔自动规整<br>底部「y =」输入条直接输入函数（实时预览），或用「模板 / 手写」生成；右下角「函数 / 曲线」有更多功能</p>
     </div>
 
     <div id="hint"></div>
@@ -111,6 +117,22 @@
       <button class="tbtn sec" data-tool="locus" type="button">轨迹</button>
       <button class="tbtn" id="threeBtn" type="button" title="进入 / 退出 3D 立体视图">3D 视图</button>
       <button class="tbtn" id="moreToolsBtn" type="button" title="更多构造工具（中点 / 交点 / 变换 / 圆锥曲线 / 轨迹）" aria-haspopup="menu" aria-expanded="false">更多 ▾</button>
+    </div>
+
+    <div id="fnDock" role="group" aria-label="函数快捷输入">
+      <span class="fd-prefix">y =</span>
+      <input id="fdInput" type="text" placeholder="输入 2x+1、sin(2x)、a(x-h)^2+k，Enter 生成（输入即预览）" autocomplete="off" spellcheck="false">
+      <span id="fdErr" class="fd-err" aria-live="polite"></span>
+      <button id="fdTpl" type="button" title="模板输入（数字九宫格）">模板</button>
+      <button id="fdHw" type="button" title="手写输入函数">手写</button>
+      <button id="fdAdd" type="button" title="生成函数（Enter）">＋</button>
+      <button id="fdHide" type="button" title="收起函数条">▾</button>
+    </div>
+    <button id="fdShow" type="button" title="展开函数输入条" hidden>y = 函数</button>
+
+    <div id="paramStrip" hidden>
+      <div class="ps-head"><b>参数</b><span class="ps-sub">拖动或播放，图像实时变化</span><button id="psCollapse" type="button">收起</button></div>
+      <div id="psBody"></div>
     </div>
 
     <button id="viewReset" type="button" title="复位视图：回到原点、100% 缩放（移动工具下双击空白也可复位）">复位视图</button>
@@ -219,6 +241,9 @@
       </div>
       <div id="fbPad" class="fb-pad" aria-label="数字九宫格"></div>
       <div id="fbNote" class="fb-note"></div>
+    </div>
+    <div class="fb-opt">
+      <button id="fbRetain" type="button" class="on" title="开启后生成带参数 a/h/k 的函数，可在画布左侧参数条拖动或播放；关闭则直接代入数字">✓ 保留参数（生成后可用滑块 / 播放调参）</button>
     </div>
     <div class="fb-foot">
       <button id="fbCancel" type="button">取消</button>
