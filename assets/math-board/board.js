@@ -102,6 +102,8 @@
   var psCollapsed = false;
   try { psCollapsed = localStorage.getItem(PS_COLLAPSE_KEY) === '1'; } catch (_) {}
   var objDrag = null;
+  var transformDrag = null;
+  var paramBindMode = null;
   var vints = null;               /* OPT_B12_DONE */
   var boxMode = false;
   var holdTimer = 0;
@@ -853,12 +855,71 @@
       if (p) { it.x = p.x; it.y = p.y; } else { it.x = NaN; it.y = NaN; }
     }
   }
+  /* ============================== geometric-quantity parameter binding ============================== */
+  function boundValue(bind) {
+    if (!bind || !bind.itemId) return null;
+    var it = getItem(bind.itemId);
+    if (!it) return null;
+    if (bind.kind === 'dist' && it.kind === 'segment') {
+      var a = ptOf(it.p1), b = ptOf(it.p2);
+      return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
+    }
+    if (bind.kind === 'radius' && it.kind === 'circle') {
+      var cg = circleGeom(it); return cg ? cg.r : null;
+    }
+    if (bind.kind === 'px' && it.kind === 'point') return isFinite(it.x) ? it.x : null;
+    if (bind.kind === 'py' && it.kind === 'point') return isFinite(it.y) ? it.y : null;
+    if (bind.kind === 'slope') {
+      var dx = null, dy = null;
+      if (it.kind === 'line') { var g = lineGeom(it); if (g) { dx = g.d.x; dy = g.d.y; } }
+      else if (it.kind === 'segment') { var sa = ptOf(it.p1), sb = ptOf(it.p2); if (sa && sb) { dx = sb.x - sa.x; dy = sb.y - sa.y; } }
+      if (dx === null || Math.abs(dx) < 1e-9) return null;
+      return dy / dx;
+    }
+    return null;
+  }
+  function bindKindLabel(kind) {
+    return kind === 'dist' ? '线段长' : kind === 'radius' ? '半径' : kind === 'px' ? 'x 坐标' : kind === 'py' ? 'y 坐标' : kind === 'slope' ? '斜率' : String(kind || '');
+  }
+  function hasAnyBind() {
+    var all = scene.funcs.concat(scene.seqs);
+    for (var i = 0; i < all.length; i++) {
+      var ps = all[i].params; if (!ps) continue;
+      for (var j = 0; j < ps.length; j++) if (ps[j].bind) return true;
+    }
+    return false;
+  }
+  /* Pull bound parameters from the current geometry; returns true when any value changed. */
+  function applyParamBinds() {
+    if (!hasAnyBind()) return false;
+    var all = scene.funcs.concat(scene.seqs), changed = false;
+    for (var i = 0; i < all.length; i++) {
+      var f = all[i]; if (!f.params) continue;
+      for (var j = 0; j < f.params.length; j++) {
+        var p = f.params[j]; if (!p.bind) continue;
+        var v = boundValue(p.bind);
+        if (v === null || !isFinite(v)) continue;
+        var nv = Math.round(v * 1e4) / 1e4;
+        if (Math.abs(nv - p.value) > 1e-9) {
+          p.value = nv; changed = true;
+          syncParamUI(f, p);
+        }
+      }
+    }
+    return changed;
+  }
   function computeAll() {
     rebuildMap();
     vints = null;
     for (var i = 0; i < scene.items.length; i++) {
       var it = scene.items[i];
       if (it.kind === 'point' && it.dep) computeDerived(it);
+    }
+    if (applyParamBinds()) {
+      for (var j = 0; j < scene.items.length; j++) {
+        var it2 = scene.items[j];
+        if (it2.kind === 'point' && it2.dep) computeDerived(it2);
+      }
     }
   }
   function paramOnObject(obj, w) {
@@ -1171,7 +1232,11 @@
 
   /* ============================== history & persistence ============================== */
   function cleanParams(f) {
-    return f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max, step: p.step }; });
+    return f.params.map(function (p) {
+      var o = { name: p.name, value: p.value, min: p.min, max: p.max, step: p.step };
+      if (p.bind && p.bind.itemId) o.bind = { itemId: p.bind.itemId, kind: p.bind.kind };
+      return o;
+    });
   }
   function cleanSeq(f) {
     return {
@@ -1220,7 +1285,7 @@
     if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
       view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
     }
-    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; penChain = null; reflectCleanup();
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; transformDrag = null; penChain = null; paramBindMode = null; reflectCleanup();
     stopParamAnims(true);
     if (limitDemo) closeSeqLimitDemo();
     computeAll();
@@ -2260,6 +2325,10 @@
     pdel.addEventListener('click', function () { deleteSelected(); });
     pal.appendChild(pdel);
   }
+  function paletteHitsHandles(x, y, bw, bh, h) {
+    function hit(p, m) { return p.x - m <= x + bw && p.x + m >= x && p.y - m <= y + bh && p.y + m >= y; }
+    return hit(h.rot, 13) || hit(h.nw, 8) || hit(h.ne, 8) || hit(h.se, 8) || hit(h.sw, 8);
+  }
   function updatePalette() {
     var pal = $('#palette');
     if (!pal) return;
@@ -2275,10 +2344,22 @@
     var an = selectionAnchorScreen(it);
     if (!an) return;
     var bw = pal.offsetWidth || 300, bh = pal.offsetHeight || 40;
-    var x = clamp(an.x - bw / 2, 8, Math.max(8, W - bw - 8));
     var topSafe = 56;
+    var x = clamp(an.x - bw / 2, 8, Math.max(8, W - bw - 8));
     var y = an.y - bh - 26;
     if (y < topSafe) y = clamp(an.y + 28, topSafe, Math.max(topSafe, H - bh - 74));
+    var thP = transformHandleGeom();
+    if (thP && paletteHitsHandles(x, y, bw, bh, thP)) {
+      /* original spot would cover a rotate / corner handle: move above the handle, else beside / below the box */
+      var cxH = (thP.b.x0 + thP.b.x1) / 2;
+      var chX = clamp(cxH - bw / 2, 8, Math.max(8, W - bw - 8));
+      var chY = clamp((thP.b.y0 + thP.b.y1) / 2 - bh / 2, topSafe, Math.max(topSafe, H - bh - 84));
+      var topY2 = Math.min(thP.b.y0, thP.rot.y);
+      if (topY2 - 12 - bh >= topSafe) { x = chX; y = topY2 - 12 - bh; }
+      else if (thP.b.x1 + 22 + bw <= W - 8) { x = thP.b.x1 + 22; y = chY; }
+      else if (thP.b.x0 - 22 - bw >= 8) { x = thP.b.x0 - 22 - bw; y = chY; }
+      else if (thP.b.y1 + 22 + bh <= H - 84) { x = chX; y = thP.b.y1 + 22; }
+    }
     pal.style.left = Math.round(x) + 'px';
     pal.style.top = Math.round(y) + 'px';
     if (styleOpen) positionStylePop();
@@ -2543,6 +2624,7 @@
       for (var k = 1; k < stroke.pts.length; k++) ctx.lineTo(stroke.pts[k].x, stroke.pts[k].y);
       ctx.strokeStyle = ACCENT; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
     }
+    drawTransformHandles();
     drawFx();
     updatePalette();
   }
@@ -3715,8 +3797,116 @@
     if (it.kind === 'angle') { var ag2 = angleGeom(it); return ag2 ? toScreen(ag2.B) : null; }
     return null;
   }
+  /* ============================== selection transform handles (scale / rotate) ============================== */
+  /* movable free roots owned by the selected objects themselves (derived points do not add handles) */
+  function transformRoots(ids) {
+    var seen = {}, out = [];
+    function push(p) { if (p && p.kind === 'point' && !p.dep && !p.lock && !seen[p.id]) { seen[p.id] = 1; out.push(p); } }
+    (ids || []).forEach(function (id) {
+      var it = getItem(id); if (!it) return;
+      if (it.kind === 'point') { push(it); }
+      else if (it.kind === 'segment') { push(getItem(it.p1)); push(getItem(it.p2)); }
+      else if (it.kind === 'line' && it.def && it.def.type === '2p') { push(getItem(it.def.p1)); push(getItem(it.def.p2)); }
+      else if (it.kind === 'circle' || it.kind === 'ellipse') {
+        push(getItem(it.p1)); push(getItem(it.p2)); if (it.p3) push(getItem(it.p3));
+      } else if (it.kind === 'polygon') {
+        for (var i = 0; i < it.pts.length; i++) push(getItem(it.pts[i]));
+      }
+    });
+    return out;
+  }
+  function selectionVisualBounds(ids) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, has = false;
+    function add(sp) {
+      if (!sp || !isFinite(sp.x) || !isFinite(sp.y)) return;
+      has = true;
+      if (sp.x < x0) x0 = sp.x; if (sp.x > x1) x1 = sp.x;
+      if (sp.y < y0) y0 = sp.y; if (sp.y > y1) y1 = sp.y;
+    }
+    (ids || []).forEach(function (id) {
+      var it = getItem(id); if (!it) return;
+      if (it.kind === 'point') add(toScreen(it));
+      else if (it.kind === 'segment') { var a = ptOf(it.p1), b = ptOf(it.p2); if (a) add(toScreen(a)); if (b) add(toScreen(b)); }
+      else if (it.kind === 'polygon') { for (var i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (p) add(toScreen(p)); } }
+      else if (it.kind === 'circle') {
+        var cg = circleGeom(it);
+        if (cg) { var sc = toScreen(cg.c), rr = cg.r * view.scale; add({ x: sc.x - rr, y: sc.y - rr }); add({ x: sc.x + rr, y: sc.y + rr }); }
+      } else if (it.kind === 'ellipse') {
+        var eg = ellipseGeom(it);
+        if (eg) for (var k = 0; k < 24; k++) add(toScreen(ellipsePoint(eg, k / 24 * Math.PI * 2)));
+      }
+    });
+    if (!has) return null;
+    var pad = 6;
+    return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+  }
+  function transformHandleGeom() {
+    if (mode3d || tool !== 'move' || paramBindMode) return null;
+    var ids = selectedIds(); if (!ids.length) return null;
+    var roots = transformRoots(ids); if (roots.length < 2) return null;
+    var b = selectionVisualBounds(ids); if (!b) return null;
+    if (b.x1 - b.x0 < 18 && b.y1 - b.y0 < 18) return null;
+    var cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    var off = 10 / Math.SQRT2;
+    var nw = { x: b.x0 - off, y: b.y0 - off }, ne = { x: b.x1 + off, y: b.y0 - off };
+    var se = { x: b.x1 + off, y: b.y1 + off }, sw = { x: b.x0 - off, y: b.y1 + off };
+    var rot = { x: cx, y: b.y0 - 26 };
+    if (rot.y < 58) rot = { x: cx, y: b.y1 + 26 };
+    return { b: b, center: { x: cx, y: cy }, nw: nw, ne: ne, se: se, sw: sw, rot: rot };
+  }
+  function hitTransformHandle(s) {
+    var h = transformHandleGeom(); if (!h) return null;
+    var touch = document.body.classList.contains('touch-board');
+    var R = touch ? 17 : 10;
+    if (Math.hypot(s.x - h.rot.x, s.y - h.rot.y) <= R + 2) return { type: 'rotate', point: h.rot, geom: h };
+    var cs = [['nw', h.nw], ['ne', h.ne], ['se', h.se], ['sw', h.sw]];
+    for (var i = 0; i < 4; i++) if (Math.hypot(s.x - cs[i][1].x, s.y - cs[i][1].y) <= R) return { type: 'scale', corner: cs[i][0], point: cs[i][1], geom: h };
+    return null;
+  }
+  function drawTransformHandles() {
+    var h = transformHandleGeom(); if (!h) return;
+    var b = h.b, touch = document.body.classList.contains('touch-board');
+    ctx.save();
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(47, 107, 255, 0.55)';
+    ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(h.center.x, b.y1); ctx.lineTo(h.rot.x, h.rot.y + 9);
+    ctx.strokeStyle = 'rgba(47, 107, 255, 0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
+    var hs = touch ? 14 : 9;
+    [h.nw, h.ne, h.se, h.sw].forEach(function (c) {
+      ctx.beginPath(); ctx.rect(c.x - hs / 2, c.y - hs / 2, hs, hs);
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#2f6bff'; ctx.stroke();
+    });
+    var rr = touch ? 12 : 10;
+    ctx.beginPath(); ctx.arc(h.rot.x, h.rot.y, rr, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#2f6bff'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(h.rot.x, h.rot.y, rr * 0.5, -Math.PI * 0.85, Math.PI * 0.5);
+    ctx.strokeStyle = '#2f6bff'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(h.rot.x - 0.5, h.rot.y - rr * 0.5); ctx.lineTo(h.rot.x + 2.4, h.rot.y - rr * 0.5 + 0.4);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function startTransformDrag(hit, e, s) {
+    var ids = selectedIds().slice();
+    var roots = transformRoots(ids);
+    var h = hit && hit.geom ? hit.geom : transformHandleGeom();
+    if (!h || roots.length < 2) return false;
+    var center = h.center;
+    transformDrag = {
+      pointerId: e.pointerId, type: hit.type, corner: hit.corner || null,
+      pivotS: { x: center.x, y: center.y }, pivotW: toWorld(center),
+      sx: s.x, sy: s.y,
+      startAng: Math.atan2(s.y - center.y, s.x - center.x),
+      startDist: Math.max(4, Math.hypot(s.x - center.x, s.y - center.y)),
+      roots: roots.map(function (r) { return { it: r, x: r.x, y: r.y }; }),
+      moved: false, pushed: false
+    };
+    updateHint(); schedule();
+    return true;
+  }
+
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null; clearHoldTimer(); penChain = null;
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; transformDrag = null; drawCreate = null; boxSel = null; clearHoldTimer(); penChain = null;
     if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
@@ -3734,11 +3924,17 @@
   }
   function updateHint() {
     if (mode3d) return;
+    if (paramBindMode) {
+      var bh = '绑定参数 ' + (paramBindMode.pname || '') + '：点击画布上的 线段(长度) / 圆(半径) / 直线(斜率) / 点(x；Shift = y 坐标) · Esc 取消';
+      var elhb = $('#hint'); if (elhb && elhb.textContent !== bh) elhb.textContent = bh;
+      return;
+    }
     var h = HINTS[tool] || '';
     if (tool === 'move') {
       var selN = selectedIds().length;
       h = boxMode ? '框选模式：拖空白画框，碰到即选中 · 再按 B 或 Esc 退出（双指仍可缩放平移）' : (HINTS.move + ' · 点图形内部可选中');
       if (selN > 1) h += ' · 已选 ' + selN + ' 项，拖任一选中对象整体移动';
+      if (transformHandleGeom() || transformDrag) h += ' · 拖框角缩放 / 拖圆点旋转（Shift 吸附）';
     } else if (tool === 'conic' && pending.objs.length) h = '已选焦点 · 再点一条直线或线段作为准线';
     else if (tool === 'locus' && pending.points.length) h = '已选轨迹点 · 再点驱动它的可滑动点';
     else if (tool === 'xform') {
@@ -3755,6 +3951,7 @@
   }
 
   function handleTap(w, s, shift) {
+    if (paramBindMode) { bindParamAt(s, w, shift); return; }
     if (tool === 'move') {
       var p = hitPoint(s, 20);
       if (p) { selectOnTap(p.id, shift); return; }
@@ -4851,7 +5048,7 @@
   }
   function syncParamUI(f, p) {
     if (!f || !p) return;
-    var fid = f.id, name = p.name, txt = Number(p.value).toFixed(1);
+    var fid = f.id, name = p.name, txt = Number(p.value).toFixed(p.bind ? 2 : 1);
     var inputs = document.querySelectorAll('[data-fid="' + fid + '"][data-pname="' + name + '"]');
     for (var i = 0; i < inputs.length; i++) {
       var node = inputs[i];
@@ -4939,11 +5136,25 @@
         var minus = el('button', null, '−'); minus.type = 'button'; minus.title = '减小 ' + p.name;
         var rng = document.createElement('input'); rng.type = 'range'; rng.min = p.min; rng.max = p.max; rng.step = p.step; rng.value = p.value;
         var plus = el('button', null, '＋'); plus.type = 'button'; plus.title = '增大 ' + p.name;
-        var val = el('span', 'ps-val', Number(p.value).toFixed(1));
+        var val = el('span', 'ps-val', Number(p.value).toFixed(p.bind ? 2 : 1));
         var play = el('button', 'play', '▶'); play.type = 'button';
         play.title = '播放：让 ' + p.name + ' 在 [' + p.min + ', ' + p.max + '] 之间往返变化，再点暂停';
         var key = f.id + '|' + p.name;
         if (paramAnims[key]) play.classList.add('on');
+        var link = el('button', 'plink' + (p.bind ? ' on' : '') + (paramBindMode && paramBindMode.fid === f.id && paramBindMode.pname === p.name ? ' armed' : ''), '链');
+        link.type = 'button';
+        link.title = p.bind ? ('已绑定几何量「' + bindKindLabel(p.bind.kind) + '」（= ' + Number(p.value).toFixed(2) + '）· 点击解除绑定')
+          : '绑定几何量：点线段 = 长度 / 圆 = 半径 / 直线 = 斜率 / 点 = x 坐标（按住 Shift 为 y 坐标）';
+        if (p.bind) {
+          row.classList.add('bound');
+          rng.disabled = true; play.disabled = true;
+          rng.title = '由几何量「' + bindKindLabel(p.bind.kind) + '」驱动（点「链」解除绑定）';
+          play.title = '已绑定几何量，解除绑定后可播放';
+        }
+        link.addEventListener('click', function () {
+          if (p.bind) { unbindParam(f, p); return; }
+          startParamBind(f, p);
+        });
         var busy = false;
         var startEdit = function () { if (!busy) { pushHistory(); busy = true; } };
         var commit = function (v) {
@@ -4974,19 +5185,71 @@
           startParamAnimLoop();
           toast('▶ ' + p.name + ' 开始变化（再点 ▶ 暂停）', 1300);
         });
-        row.appendChild(minus); row.appendChild(rng); row.appendChild(plus); row.appendChild(val); row.appendChild(play);
+        row.appendChild(minus); row.appendChild(rng); row.appendChild(plus); row.appendChild(val); row.appendChild(play); row.appendChild(link);
         blk.appendChild(row);
       });
       body.appendChild(blk);
     });
+  }
+  function startParamBind(f, p) {
+    if (!f || !p) return;
+    if (paramBindMode && paramBindMode.fid === f.id && paramBindMode.pname === p.name) {
+      paramBindMode = null; renderParamStrip(); updateHint(); schedule(); toast('已取消绑定', 1100); return;
+    }
+    paramBindMode = { fid: f.id, pname: p.name };
+    if (tool !== 'move') setTool('move');
+    renderParamStrip(); updateHint(); schedule();
+    toast('给参数 ' + p.name + ' 绑定几何量：点击画布上的 线段(长度) / 圆(半径) / 直线(斜率) / 点(x；Shift = y 坐标) · Esc 取消', 3600);
+  }
+  function bindParamObject(f, p, obj, kind) {
+    pushHistory();
+    p.bind = { itemId: obj.id, kind: kind };
+    delete paramAnims[f.id + '|' + p.name];
+    paramBindMode = null;
+    updateHint();
+    applyParamBinds();
+    if (f.kind === 'seq') updateSeqMeta(f);
+    renderParamStrip(); renderFnList(); renderSeqList();
+    computeAll(); refreshLoci(); refreshAnalysis(); schedule(); persist();
+    toast('参数 ' + p.name + ' ← ' + bindKindLabel(kind) + '（当前 ' + Number(p.value).toFixed(2) + '）：拖动该对象即可实时驱动参数', 3200, '解除', function () { unbindParam(f, p); });
+  }
+  function bindParamAt(s, w, shift) {
+    if (!paramBindMode) return false;
+    var all = scene.funcs.concat(scene.seqs), f = null, p = null;
+    for (var i = 0; i < all.length; i++) if (all[i].id === paramBindMode.fid) { f = all[i]; break; }
+    for (var k = 0; f && k < f.params.length; k++) if (f.params[k].name === paramBindMode.pname) { p = f.params[k]; break; }
+    if (!f || !p) { paramBindMode = null; updateHint(); return false; }
+    var pt = hitPoint(s, 20), obj = pt || hitShape(s, 20) || hitObject(s, 18, true);
+    if (!obj) { toast('请点击 线段 / 圆 / 直线 / 点（Esc 取消绑定）', 1700); return true; }
+    var kind = null;
+    if (obj.kind === 'point') kind = shift ? 'py' : 'px';
+    else if (obj.kind === 'segment') kind = shift ? 'slope' : 'dist';
+    else if (obj.kind === 'line') kind = 'slope';
+    else if (obj.kind === 'circle') kind = 'radius';
+    else { toast('该对象不支持绑定：可选 线段 / 圆 / 直线 / 点', 1800); return true; }
+    bindParamObject(f, p, obj, kind);
+    return true;
+  }
+  function unbindParam(f, p) {
+    if (!f || !p || !p.bind) return;
+    pushHistory();
+    delete p.bind;
+    paramBindMode = null;
+    updateHint();
+    p.value = clamp(p.value, p.min, p.max);
+    if (f.kind === 'seq') updateSeqMeta(f);
+    renderParamStrip(); renderFnList(); renderSeqList();
+    computeAll(); refreshLoci(); refreshAnalysis(); schedule(); persist();
+    toast('已解除参数 ' + p.name + ' 的几何绑定，可手动调整', 1700);
   }
   function paramRow(p, owner) {
     var row = el('div', 'prow');
     row.appendChild(el('label', null, p.name));
     var inp = document.createElement('input');
     inp.type = 'range'; inp.min = p.min; inp.max = p.max; inp.step = p.step; inp.value = p.value;
+    if (p.bind) { inp.disabled = true; row.classList.add('bound'); inp.title = '由几何量「' + bindKindLabel(p.bind.kind) + '」驱动；在画布参数条点「链」解除绑定'; }
     if (owner && owner.id) { inp.dataset.fid = owner.id; inp.dataset.pname = p.name; }
-    var val = el('b', null, Number(p.value).toFixed(1));
+    var val = el('b', null, Number(p.value).toFixed(p.bind ? 2 : 1));
     if (owner && owner.id) { val.dataset.fid = owner.id; val.dataset.pname = p.name; val.dataset.role = 'pval'; }
     var busy = false;
     inp.addEventListener('pointerdown', function () { if (!busy) { pushHistory(); busy = true; } });
@@ -6169,7 +6432,7 @@
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
     if (pointers.size === 2) {
-      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null; drawCreate = null; boxSel = null; clearHoldTimer();
+      stroke = null; drag = null; pan = null; tap = null; objDrag = null; transformDrag = null; textDrag = null; drawCreate = null; boxSel = null; clearHoldTimer();
       var arr = Array.from(pointers.values());
       beginGesture(arr[0], arr[1]);
       schedule();
@@ -6184,7 +6447,16 @@
     if (tool === 'pen') { startStroke(e, s); return; }
     if (tool === 'move') {
       var isTouch = e.pointerType === 'touch';
+      if (paramBindMode) { bindParamAt(s, toWorld(s), !!e.shiftKey); return; }
+      var th = hitTransformHandle(s);
+      if (th) {
+        var hP = hitPoint(s, isTouch ? 26 : 18);
+        var dToP = hP ? Math.hypot(s.x - toScreen(hP).x, s.y - toScreen(hP).y) : Infinity;
+        var dToH = Math.hypot(s.x - th.point.x, s.y - th.point.y);
+        if (!hP || dToH + 2 < dToP) { startTransformDrag(th, e, s); return; }
+      }
       var p = hitPoint(s, isTouch ? 26 : 18);
+      console.log('PDMOVE', s.x.toFixed(1), s.y.toFixed(1), 'hitP=', p ? (p.id + ':' + p.dep + ':lock' + p.lock) : 'null', 'bindMode=', !!paramBindMode);
       if (p && (!p.dep || p.dep === 'glider' || p.dep === 'curve')) {
         if (!p.lock) { drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false, shiftKey: !!e.shiftKey }; return; }
       }
@@ -6259,8 +6531,37 @@
       schedule();
       return;
     }
+    if (transformDrag && transformDrag.pointerId === e.pointerId) {
+      var td = transformDrag;
+      if (!td.moved && Math.hypot(s.x - td.sx, s.y - td.sy) > 3) td.moved = true;
+      if (td.moved) {
+        if (!td.pushed) { pushHistory(); td.pushed = true; }
+        var pw = td.pivotW;
+        if (td.type === 'rotate') {
+          /* screen angle grows clockwise while world angle grows counter-clockwise: negate */
+          var dAng = -(Math.atan2(s.y - td.pivotS.y, s.x - td.pivotS.x) - td.startAng);
+          if (e.shiftKey) { var stA = Math.PI / 12; dAng = Math.round(dAng / stA) * stA; }
+          var ca = Math.cos(dAng), sa = Math.sin(dAng);
+          for (var tri = 0; tri < td.roots.length; tri++) {
+            var rr = td.roots[tri], ddx = rr.x - pw.x, ddy = rr.y - pw.y;
+            rr.it.x = pw.x + ddx * ca - ddy * sa; rr.it.y = pw.y + ddx * sa + ddy * ca;
+          }
+        } else {
+          var k = Math.hypot(s.x - td.pivotS.x, s.y - td.pivotS.y) / td.startDist;
+          if (e.shiftKey) k = Math.max(0.1, Math.round(k * 10) / 10);
+          k = clamp(k, 0.05, 20);
+          for (var si = 0; si < td.roots.length; si++) {
+            var r2 = td.roots[si];
+            r2.it.x = pw.x + (r2.x - pw.x) * k; r2.it.y = pw.y + (r2.y - pw.y) * k;
+          }
+        }
+        computeAll(); refreshLoci(); schedule();
+      }
+      return;
+    }
     if (drag) {
       if (Math.hypot(s.x - drag.x0, s.y - drag.y0) > 3) drag.moved = true;
+      if (drag.moved) console.log('DRAGMOVE', drag.id, s.x.toFixed(1), s.y.toFixed(1));
       if (drag.moved) {
         if (!drag.pushed) { pushHistory(); drag.pushed = true; }
         var targetDrag = getItem(drag.id);
@@ -6363,6 +6664,12 @@
       if (!wasCancel) finishStroke(st.pts); else schedule();
       return;
     }
+    if (transformDrag && transformDrag.pointerId === e.pointerId) {
+      var td0 = transformDrag; transformDrag = null;
+      if (td0.moved) { refreshLoci(); refreshAnalysis(); persist(); updateHint(); }
+      schedule();
+      return;
+    }
     if (drag && drag.pointerId === e.pointerId) {
       var d = drag; drag = null;
       if (!d.moved) { selectOnTap(d.id, d.shiftKey); }
@@ -6376,7 +6683,7 @@
       persist(); schedule(); return;
     }
     if (objDrag && objDrag.pointerId === e.pointerId) {
-      var od = objDrag; objDrag = null;
+      var od = objDrag; objDrag = null; transformDrag = null;
       if (od.moved) { refreshLoci(); persist(); updateHint(); }
       else if (od.shiftKey) { if (!od.addedAtDown) selectOnTap(od.tapId, true); }
       else if (od.multiNow > 1 && od.wasSel) setSelectionIds([od.tapId]);
@@ -6820,7 +7127,8 @@
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
       else if (e.key === 'Escape') {
         if (mode3d) { exit3D(); return; }
-        clearHoldTimer();
+        clearHoldTimer(); transformDrag = null;
+        if (paramBindMode) { paramBindMode = null; renderParamStrip(); updateHint(); schedule(); toast('已取消绑定', 1100); return; }
         if (boxMode) { setBoxMode(false); toast('已退出框选模式', 1100); return; }
         closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; multiSel = []; boxSel = null; closeStylePop(); updateXformBar(); updateHint(); updateDelBtn(); schedule();
       }
@@ -7084,6 +7392,7 @@
         tool: tool,
         recog: recogLevel,
         boxMode: boxMode,
+        handle: (function () { var h = transformHandleGeom(); return h ? { center: h.center, rot: h.rot, nw: h.nw, ne: h.ne, se: h.se, sw: h.sw } : null; })(),
         coords: showCoords,
         hand: scene.items.filter(function (i) { return !!i.hand; }).length,
         locks: scene.items.filter(function (i) { return !!i.lock; }).length,
@@ -7108,6 +7417,15 @@
         params: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, params: f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max }; }) }; }),
         asym: scene.funcs.filter(function (f) { return !!f.asym; }).map(function (f) { return f.expr; }),
         clipboard: clipboard ? { count: clipboard.items.length, top: clipboard.top.length } : null,
+        paramBindMode: paramBindMode ? { fid: paramBindMode.fid, pname: paramBindMode.pname } : null,
+        paramBinds: (function () {
+          var out = [], all = scene.funcs.concat(scene.seqs);
+          for (var bi = 0; bi < all.length; bi++) for (var bj = 0; bj < all[bi].params.length; bj++) {
+            var pb = all[bi].params[bj];
+            if (pb.bind) out.push({ expr: all[bi].expr, param: pb.name, value: pb.value, kind: pb.bind.kind, label: bindKindLabel(pb.bind.kind), itemId: pb.bind.itemId, valid: boundValue(pb.bind) !== null });
+          }
+          return out;
+        })(),
         templates: LESSON_TEMPLATES.length,
         limitDemo: limitDemo ? (limitDemo.kind === 'seq' ? { kind: 'seq', expr: (findSeqById(limitDemo.seqId) || {}).expr || null, n: limitDemo.n, eps: limitDemo.eps, playing: !!limitDemo.playing } : { kind: 'func', expr: (findFnById(limitDemo.fnId) || {}).expr || null, mode: limitDemo.mode, x0: limitDemo.x0, delta: limitDemo.delta, X: limitDemo.X, eps: limitDemo.eps }) : null,
         analysis: analysis && analysis.result ? { fnId: analysis.fnId, items: analysis.result.items.slice(), axis: analysis.result.axis } : null,
@@ -7156,6 +7474,7 @@
     setBoxMode: setBoxMode,
     asymInfo: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { try { return detectAsymptotes(scene.funcs[i]); } catch (_) { return null; } } return null; },
     regularizeInk: regularizeInk,
+    handles: function () { return transformHandleGeom(); },
     copy: function () { return copySelection(); },
     evalFn: function (expr, x) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) return curveValue(scene.funcs[i], x); return null; },
     evalSeq: function (expr, n) { for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].expr === expr) { var t = computeSeqTerms(scene.seqs[i], Math.max(2, n || 2)); return t[n || 1]; } return null; },
