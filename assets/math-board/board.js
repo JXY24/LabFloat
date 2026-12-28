@@ -116,6 +116,8 @@
   var showCoords = false;
   try { showCoords = localStorage.getItem(COORD_KEY) === '1'; } catch (_) {}
   var miniEdit = null;
+  var penChain = null;
+  var clipboard = null;
   var limitDemo = null;
   var limitPlayTimer = 0;
   var drawCreate = null;
@@ -229,7 +231,11 @@
         out.push({ t: 'id', v: s.slice(i, k) });
         i = k; continue;
       }
-      if ('+-*/^(),'.indexOf(c) >= 0) { out.push({ t: c }); i++; continue; }
+      if (c === '<' || c === '>') {
+        if (s[i + 1] === '=') { out.push({ t: c + '=' }); i += 2; } else { out.push({ t: c }); i++; }
+        continue;
+      }
+      if ('+-*/^(),?:'.indexOf(c) >= 0) { out.push({ t: c }); i++; continue; }
       throw new Error('不支持的字符 “' + c + '”');
     }
     return out;
@@ -243,6 +249,26 @@
     function next() { return toks[pos++]; }
     function expect(t) { if (!peek() || peek().t !== t) throw new Error('括号不匹配'); pos++; }
     function parseExpr() {
+      var c = parseCompare();
+      if (peek() && peek().t === '?') {
+        next();
+        var yv = parseExpr();
+        if (!peek() || peek().t !== ':') throw new Error('分段函数缺少 “:”（格式：条件 ? 值1 : 值2）');
+        next();
+        var nv = parseExpr();
+        return { t: 'cond', c: c, a: yv, b: nv };
+      }
+      return c;
+    }
+    function parseCompare() {
+      var n = parseSum();
+      while (peek() && (peek().t === '<' || peek().t === '>' || peek().t === '<=' || peek().t === '>=')) {
+        var op = next().t;
+        n = { t: 'cmp', op: op, a: n, b: parseSum() };
+      }
+      return n;
+    }
+    function parseSum() {
       var n = parseTerm();
       while (peek() && (peek().t === '+' || peek().t === '-')) {
         var op = next().t;
@@ -324,6 +350,15 @@
           if (n.op === '^') return Math.pow(a, evalAst(n.b, scope));
           return NaN;
         }
+        case 'cmp': {
+          var ca = evalAst(n.a, scope), cb = evalAst(n.b, scope);
+          if (!isFinite(ca) || !isFinite(cb)) return false;
+          if (n.op === '<') return ca < cb;
+          if (n.op === '<=') return ca <= cb;
+          if (n.op === '>') return ca > cb;
+          return ca >= cb;
+        }
+        case 'cond': return evalAst(n.c, scope) ? evalAst(n.a, scope) : evalAst(n.b, scope);
         case 'call': {
           var x = evalAst(n.a, scope);
           if (n.name === 'log' && n.b) { var base = evalAst(n.b, scope); return Math.log(x) / Math.log(base); }
@@ -1185,7 +1220,7 @@
     if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
       view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
     }
-    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; reflectCleanup();
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; penChain = null; reflectCleanup();
     stopParamAnims(true);
     if (limitDemo) closeSeqLimitDemo();
     computeAll();
@@ -1235,7 +1270,7 @@
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.nextId = 1; scene.map = new Map();
     view.cx = 0; view.cy = 0; view.scale = 64;
     selection = null; multiSel = []; pending.points = []; pending.objs = []; pending.xf = null;
-    fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null; reflectCleanup();
+    fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null; penChain = null; reflectCleanup();
     hist = []; future = [];
     if (textEdit) cancelTextEditor();
     stopParamAnims(true);
@@ -3076,11 +3111,12 @@
     if (v.length !== 3) return null;
     return v.map(function (p) { return { x: p.x / sc, y: p.y / sc }; });
   }
-  function acceptStroke(ptsScreen) {
+  function acceptStroke(ptsScreen, opts) {
     var rec = null;
     try { rec = recognize(ptsScreen); } catch (_) { rec = null; }
     if (!rec) { rejectStroke(ptsScreen); return; }
     pushHistory();
+    if (opts && opts.inkId) { removeWithDependents(opts.inkId); rebuildMap(); }
     var rawW = resample(ptsScreen, 3.2).map(toWorld);
     var made = { created: null, msg: '' };
     try { made = createShapeFromWorldRec(recScreenToWorld(rec), rawW); } catch (_) { made = { created: null, msg: '' }; }
@@ -3091,7 +3127,7 @@
     selection = created.id; multiSel = [];
     afterChange();
     updateDelBtn();
-    toast(made.msg, 2400, '撤销', undo);
+    toast(((opts && opts.prefix) || '') + made.msg, 2400, '撤销', undo);
   }
   /* Replace a hand-recognized shape by re-classifying its stored raw stroke: 'tri' forced triangle / 'poly' faithful RDP polygon / 'ink' restore pen stroke. */
   function reclassHandPoly(poly, mode) {
@@ -3139,7 +3175,31 @@
     var L = 0;
     for (var i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]);
     if (L < 18) { schedule(); return; }
+    var now = performance.now();
+    /* multi-stroke: continue from the previous rejected stroke's end (<=14px, <=1.6s) → merge then recognize */
+    if (penChain && now - penChain.t <= 1600 && dist(pts[0], penChain.pts[penChain.pts.length - 1]) <= 14) {
+      var ch = penChain; penChain = null;
+      var comb = ch.pts.concat(pts);
+      var rec = null;
+      try { rec = recognize(comb); } catch (_) { rec = null; }
+      if (rec) { acceptStroke(comb, { inkId: ch.inkId, prefix: '两笔拼接 · ' }); return; }
+      if (ch.inkId && getItem(ch.inkId)) {
+        pushHistory();
+        getItem(ch.inkId).pts = resample(comb, 3.2).map(toWorld);
+        penChain = { pts: comb, inkId: ch.inkId, t: now };
+        selection = ch.inkId; multiSel = []; fx = null;
+        afterChange(); updateDelBtn();
+        toast('两笔已连成一条笔迹：继续从收笔处落笔可拼成封闭图形', 1900);
+      } else {
+        rejectStroke(pts);
+        if (selection && getItem(selection) && getItem(selection).kind === 'ink') penChain = { pts: pts, inkId: selection, t: now };
+      }
+      return;
+    }
+    penChain = null;
     acceptStroke(pts);
+    var sel = selection ? getItem(selection) : null;
+    if (sel && sel.kind === 'ink') penChain = { pts: pts, inkId: sel.id, t: performance.now() };
   }
 
   /* ============================== selection model ============================== */
@@ -3352,6 +3412,69 @@
     setRecogLevel(order[(i + 1) % order.length]);
     toast('手绘规整：' + RECOG_NAMES[recogLevel] + (recogLevel === 'loose' ? '（弧边三角形更容易判为三角形）' : recogLevel === 'strict' ? '（更贴合笔迹，少规整）' : '（默认）'), 1900);
   }
+  function copySelection(silent) {
+    var ids = selectedIds();
+    if (!ids.length) { if (!silent) toast('先选中要复制的对象，再按 Ctrl+C', 1400); return false; }
+    var set = {}, stack = ids.slice();
+    while (stack.length) {
+      var id = stack.pop();
+      if (!id || set[id]) continue;
+      var it = getItem(id);
+      if (!it) continue;
+      set[id] = true;
+      var rs = refsOf(it);
+      for (var i = 0; i < rs.length; i++) if (rs[i] && getItem(rs[i]) && !set[rs[i]]) stack.push(rs[i]);
+    }
+    var items = scene.items.filter(function (it) { return set[it.id]; });
+    clipboard = { items: JSON.parse(JSON.stringify(items)), top: ids.slice(), n: 0 };
+    if (!silent) toast('已复制 ' + ids.length + ' 个选中对象（含依赖共 ' + items.length + ' 个元素）· Ctrl+V 粘贴', 1700);
+    return true;
+  }
+  function remapIds(obj, map) {
+    if (Array.isArray(obj)) {
+      for (var i = 0; i < obj.length; i++) {
+        if (typeof obj[i] === 'string') { if (map[obj[i]]) obj[i] = map[obj[i]]; }
+        else if (obj[i] && typeof obj[i] === 'object') remapIds(obj[i], map);
+      }
+      return;
+    }
+    if (!obj || typeof obj !== 'object') return;
+    for (var k in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      if (k === 'text' || k === 'label' || k === 'expr' || k === 'color' || k === 'id') continue;
+      var v = obj[k];
+      if (typeof v === 'string') { if (map[v]) obj[k] = map[v]; }
+      else if (v && typeof v === 'object') remapIds(v, map);
+    }
+  }
+  function pasteClipboard() {
+    if (!clipboard || !clipboard.items || !clipboard.items.length) { toast('剪贴板为空：先选中对象按 Ctrl+C 复制', 1400); return false; }
+    pushHistory();
+    clipboard.n += 1;
+    var off = 0.6 * clipboard.n;
+    var map = {}, created = [];
+    clipboard.items.forEach(function (src) {
+      var c = JSON.parse(JSON.stringify(src));
+      delete c.id;
+      var added = addItem(c);
+      map[src.id] = added.id;
+      created.push(added);
+    });
+    created.forEach(function (c) { remapIds(c, map); });
+    created.forEach(function (c) {
+      if (c.kind === 'point' && isFinite(c.x) && isFinite(c.y)) { c.x += off; c.y -= off; }
+      else if (c.kind === 'text') { c.x += off; c.y -= off; }
+      if (c.pts && Array.isArray(c.pts) && c.pts.length && typeof c.pts[0] === 'object') {
+        c.pts = c.pts.map(function (p) { return { x: p.x + off, y: p.y - off }; });
+      }
+    });
+    computeAll();
+    var selNew = clipboard.top.map(function (id) { return map[id]; }).filter(Boolean);
+    if (selNew.length) setSelectionIds(selNew);
+    afterChange();
+    toast('已粘贴 ' + selNew.length + ' 个对象（偏移 ' + off.toFixed(1) + '；可继续 Ctrl+V）', 1600);
+    return true;
+  }
   function openMiniInput(sp, placeholder, initial, onOk) {
     var inp = $('#miniInput'); if (!inp) return;
     miniEdit = { onOk: onOk };
@@ -3444,7 +3567,7 @@
     if (!scene.items.length && !scene.funcs.length && !scene.seqs.length) return;
     pushHistory();
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.map = new Map();
-    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; reflectCleanup();
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; penChain = null; reflectCleanup();
     stopParamAnims(true);
     if (limitDemo) closeSeqLimitDemo();
     renderFnList(); renderSeqList();
@@ -3593,7 +3716,7 @@
     return null;
   }
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null; clearHoldTimer();
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null; clearHoldTimer(); penChain = null;
     if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
@@ -5119,6 +5242,11 @@
       asymBtn.type = 'button'; asymBtn.title = '检测并绘制水平 / 垂直 / 斜渐近线（数值估计，随参数更新）';
       asymBtn.addEventListener('click', function () { toggleAsym(f); renderFnList(); });
       tools.appendChild(asymBtn);
+      var flOn = !!(limitDemo && limitDemo.kind === 'func' && limitDemo.fnId === f.id);
+      var flBtn = el('button', 'fcard-btn' + (flOn ? ' on' : ''), flOn ? '极限演示中 ✓' : '极限演示');
+      flBtn.type = 'button'; flBtn.title = 'δ 滑块 + ε 带 + 左右逼近 / x→+∞（数值估计）';
+      flBtn.addEventListener('click', function () { toggleFuncLimitDemo(f); });
+      tools.appendChild(flBtn);
       card.appendChild(tools);
     }
     if (f.kind === 'seq') {
@@ -5741,29 +5869,46 @@
     } else toast('已关闭该函数的渐近线', 1300);
   }
 
-  /* ============================== P1-2: sequence limit demo ============================== */
+  /* ============================== P1-2: sequence / function limit demo ============================== */
   function findSeqById(id) {
     for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].id === id) return scene.seqs[i];
     return null;
   }
+  function findFnById(id) {
+    for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].id === id) return scene.funcs[i];
+    return null;
+  }
   function toggleSeqLimitDemo(f) {
     if (!f) return;
-    if (limitDemo && limitDemo.seqId === f.id) { closeSeqLimitDemo(); return; }
+    if (limitDemo && limitDemo.kind === 'seq' && limitDemo.seqId === f.id) { closeSeqLimitDemo(); return; }
     if (limitDemo) closeSeqLimitDemo();
     if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
-    limitDemo = { seqId: f.id, n: 20, eps: 0.05, playing: false };
-    renderSeqList(); syncLimitBar(); schedule();
+    limitDemo = { kind: 'seq', seqId: f.id, n: 20, eps: 0.05, playing: false };
+    renderSeqList(); renderFnList(); syncLimitBar(); schedule();
     toast('已开启数列极限演示：拖 n 或点「▶ 逐项」，看 aₙ 落入 ε 带', 2200);
+  }
+  function toggleFuncLimitDemo(f) {
+    if (!f) return;
+    if (limitDemo && limitDemo.kind === 'func' && limitDemo.fnId === f.id) { closeSeqLimitDemo(); return; }
+    if (limitDemo) closeSeqLimitDemo();
+    var v = { cx: view.cx, cy: view.cy, scale: view.scale };
+    limitDemo = { kind: 'func', fnId: f.id, mode: 'x0', x0: 1, delta: 0.1, X: 10, eps: 0.05, savedView: v };
+    applyFuncLimitView();
+    renderFnList(); renderSeqList(); syncLimitBar(); schedule();
+    toast('已开启函数极限演示：调 δ（或 X）与 ε，看 f(x) 是否落入 L ± ε', 2300);
   }
   function closeSeqLimitDemo() {
     if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
-    var had = !!limitDemo;
+    var had = limitDemo;
     limitDemo = null;
     var bar = $('#limitBar'); if (bar) bar.hidden = true;
-    if (had) { renderSeqList(); schedule(); }
+    if (had) {
+      if (had.kind === 'func' && had.savedView) { view.cx = had.savedView.cx; view.cy = had.savedView.cy; view.scale = had.savedView.scale; }
+      renderSeqList(); renderFnList(); schedule();
+    }
   }
   function toggleLimitPlay() {
-    if (!limitDemo) return;
+    if (!limitDemo || limitDemo.kind !== 'seq') return;
     if (limitDemo.playing) {
       limitDemo.playing = false;
       if (limitPlayTimer) { clearInterval(limitPlayTimer); limitPlayTimer = 0; }
@@ -5773,7 +5918,7 @@
     if (limitDemo.n >= 300) limitDemo.n = 1;
     limitDemo.playing = true;
     limitPlayTimer = setInterval(function () {
-      if (!limitDemo) { clearInterval(limitPlayTimer); limitPlayTimer = 0; return; }
+      if (!limitDemo || limitDemo.kind !== 'seq') { clearInterval(limitPlayTimer); limitPlayTimer = 0; return; }
       limitDemo.n = Math.min(300, limitDemo.n + Math.max(1, Math.round(limitDemo.n * 0.08)));
       if (limitDemo.n >= 300) {
         limitDemo.playing = false;
@@ -5788,59 +5933,175 @@
     var L = seqLimitFromTerms(terms, 600);
     return { terms: terms, L: L };
   }
+  /* numeric finite limit at x0 (two-sided) — null when the sides disagree or diverge */
+  function estLimitAtX0(f, x0) {
+    var h = 1e-5 * Math.max(1, Math.abs(x0));
+    var yl = curveValue(f, x0 - h), yr = curveValue(f, x0 + h);
+    var okL = isFinite(yl) && Math.abs(yl) < 1e3, okR = isFinite(yr) && Math.abs(yr) < 1e3;
+    if (!okL && !okR) return { L: null, yl: yl, yr: yr };
+    if (okL && okR) {
+      if (Math.abs(yl - yr) > 0.02 * Math.max(1, Math.abs(yl), Math.abs(yr))) return { L: null, yl: yl, yr: yr };
+      return { L: (yl + yr) / 2, yl: yl, yr: yr };
+    }
+    return { L: okL ? yl : yr, yl: yl, yr: yr };
+  }
+  /* finite limit at +inf (tail extrapolation) */
+  function tailLimitOf(f, sign) {
+    var X = [2e4, 6e4, 1.8e5];
+    var ys = X.map(function (t) { return curveValue(f, sign * t); });
+    if (!isFinite(ys[0]) || !isFinite(ys[1]) || !isFinite(ys[2])) return null;
+    var tol = 0.02 * Math.max(1, Math.abs(ys[2]));
+    if (Math.abs(ys[2] - ys[1]) < tol && Math.abs(ys[1] - ys[0]) < tol && Math.abs(ys[2]) < 1e5) return ys[2];
+    return null;
+  }
+  function deltaToSlider(d) { return clamp(Math.round(-Math.log(Math.max(1e-4, d)) / Math.LN10 * 20), 0, 80); }
+  function sliderToDelta(v) { return Math.pow(10, -Number(v) / 20); }
+  function XFromSlider(v) { return 2 * Math.pow(10, Number(v) / 100 * 1.9); }
+  function sliderFromX(X) { return clamp(Math.round(Math.log(Math.max(2, X) / 2) / Math.LN10 / 1.9 * 100), 0, 100); }
+  function fitViewForX(X) {
+    var xmin = -Math.max(1, X * 0.06);
+    var sc = Math.min(W / ((X - xmin) * 1.12), 140);
+    view.scale = clamp(sc, 3, 140);
+    view.cx = (xmin + X) / 2 + (X - xmin) * 0.03;
+    view.cy = 0;
+  }
+  /* keep the demo visible: x→x0 shows x0; x→+∞ fits [~0, X] */
+  function applyFuncLimitView() {
+    if (!limitDemo || limitDemo.kind !== 'func') return;
+    var sv = limitDemo.savedView || { cx: 0, cy: 0, scale: 64 };
+    view.cx = sv.cx; view.cy = sv.cy; view.scale = sv.scale;
+    if (limitDemo.mode === 'inf') { fitViewForX(limitDemo.X); return; }
+    var b = worldBounds();
+    if (limitDemo.x0 < b.x0 + 0.4 || limitDemo.x0 > b.x1 - 0.4) view.cx = limitDemo.x0 - 0.6;
+  }
   function syncLimitBar() {
     var bar = $('#limitBar'); if (!bar) return;
     if (!limitDemo) { bar.hidden = true; return; }
-    var f = findSeqById(limitDemo.seqId);
+    var isSeq = limitDemo.kind === 'seq';
+    var f = isSeq ? findSeqById(limitDemo.seqId) : findFnById(limitDemo.fnId);
     if (!f) { closeSeqLimitDemo(); return; }
     bar.hidden = false;
-    var li = seqLimitInfo(f), n = clamp(Math.round(limitDemo.n), 1, 300), an = li.terms[n], L = li.L;
-    var title = $('#lbTitle'); if (title && title.textContent !== 'aₙ = ' + f.expr) title.textContent = 'aₙ = ' + f.expr;
-    var info = $('#lbInfo');
-    if (info) {
-      var txt;
+    var seqCtl = $('#lbSeqCtl'), funcCtl = $('#lbFuncCtl');
+    if (seqCtl) seqCtl.hidden = !isSeq;
+    if (funcCtl) funcCtl.hidden = isSeq;
+    var title = $('#lbTitle'), tTxt = (isSeq ? 'aₙ = ' : 'y = ') + f.expr;
+    if (title && title.textContent !== tTxt) title.textContent = tTxt;
+    var info = $('#lbInfo'), txt = '', eps = limitDemo.eps;
+    if (isSeq) {
+      var li = seqLimitInfo(f), n = clamp(Math.round(limitDemo.n), 1, 300), an = li.terms[n], L = li.L;
       if (!isFinite(an)) txt = 'n = ' + n + ' · aₙ 无定义';
       else if (L === null) txt = 'n = ' + n + ' · aₙ = ' + fnum(Math.round(an * 1e4) / 1e4) + ' · 未检测到极限';
       else {
         var err = Math.abs(an - L);
-        txt = 'n = ' + n + ' · aₙ = ' + fnum(Math.round(an * 1e4) / 1e4) + ' · L ≈ ' + fnum(Math.round(L * 1e4) / 1e4) + ' · |aₙ − L| = ' + (err > 0 && err < 1e-4 ? err.toExponential(1) : fnum(Math.round(err * 1e4) / 1e4)) + (err <= limitDemo.eps ? ' ✓ < ε' : ' ✗ > ε');
+        txt = 'n = ' + n + ' · aₙ = ' + fnum(Math.round(an * 1e4) / 1e4) + ' · L ≈ ' + fnum(Math.round(L * 1e4) / 1e4) + ' · |aₙ − L| = ' + (err > 0 && err < 1e-4 ? err.toExponential(1) : fnum(Math.round(err * 1e4) / 1e4)) + (err <= eps ? ' ✓ < ε' : ' ✗ > ε');
       }
-      if (info.textContent !== txt) info.textContent = txt;
+      var sl = $('#lbN'); if (sl && Number(sl.value) !== n) sl.value = String(n);
+      var pb = $('#lbPlay');
+      if (pb) { pb.classList.toggle('on', !!limitDemo.playing); var pt2 = limitDemo.playing ? '⏸ 暂停' : '▶ 逐项'; if (pb.textContent !== pt2) pb.textContent = pt2; }
+    } else {
+      var mode = limitDemo.mode;
+      function fmt4(v) { return isFinite(v) ? fnum(Math.round(v * 1e4) / 1e4) : '无定义'; }
+      if (mode === 'x0') {
+        var r0 = estLimitAtX0(f, limitDemo.x0), L0 = r0.L;
+        var ya = curveValue(f, limitDemo.x0 - limitDemo.delta), yb = curveValue(f, limitDemo.x0 + limitDemo.delta);
+        limitDemo._L = L0;
+        txt = 'x₀ = ' + fnum(limitDemo.x0) + ' · δ = ' + fnum(limitDemo.delta) + ' · 左 f = ' + fmt4(ya) + ' · 右 f = ' + fmt4(yb);
+        if (L0 === null) txt += ' · 未检测到有限极限（左右不一致或发散）';
+        else if (!isFinite(ya) || !isFinite(yb)) txt += ' · L ≈ ' + fmt4(L0) + ' · 最大误差 无定义';
+        else {
+          var me = Math.max(Math.abs(ya - L0), Math.abs(yb - L0));
+          txt += ' · L ≈ ' + fmt4(L0) + ' · 最大误差 ' + fmt4(me) + (me <= eps + 1e-9 ? ' ✓ < ε' : ' ✗ > ε');
+        }
+      } else {
+        var LX = tailLimitOf(f, 1), fX = curveValue(f, limitDemo.X);
+        limitDemo._L = LX;
+        txt = 'X = ' + fnum(Math.round(limitDemo.X * 10) / 10) + ' · f(X) = ' + fmt4(fX);
+        if (LX === null) txt += ' · 未检测到有限极限（x → +∞）';
+        else {
+          var errX = Math.abs(fX - LX);
+          txt += ' · L ≈ ' + fmt4(LX) + ' · |f − L| = ' + fmt4(errX) + (errX <= eps ? ' ✓ < ε' : ' ✗ > ε');
+        }
+      }
+      var md = $('#lbMode'); if (md && md.value !== mode) md.value = mode;
+      var x0w = $('#lbX0Wrap'); if (x0w) x0w.hidden = mode !== 'x0';
+      var x0i = $('#lbX0'); if (x0i && document.activeElement !== x0i && Number(x0i.value) !== limitDemo.x0) x0i.value = String(limitDemo.x0);
+      var dw = $('#lbDeltaWrap'); if (dw) dw.hidden = mode !== 'x0';
+      var dsl = $('#lbDelta'); if (dsl) { var dvv = String(deltaToSlider(limitDemo.delta)); if (dsl.value !== dvv) dsl.value = dvv; }
+      var dlab = $('#lbDeltaVal'); if (dlab) { var dt = fnum(limitDemo.delta); if (dlab.textContent !== dt) dlab.textContent = dt; }
+      var iw = $('#lbInfWrap'); if (iw) iw.hidden = mode !== 'inf';
+      var isl = $('#lbXInf'); if (isl) { var ivv = String(sliderFromX(limitDemo.X)); if (isl.value !== ivv) isl.value = ivv; }
+      var ilab = $('#lbXInfVal'); if (ilab) { var xt = fnum(Math.round(limitDemo.X * 10) / 10); if (ilab.textContent !== xt) ilab.textContent = xt; }
     }
-    var sl = $('#lbN'); if (sl && Number(sl.value) !== n) sl.value = String(n);
-    var es = $('#lbEps'); if (es && Number(es.value) !== limitDemo.eps) es.value = String(limitDemo.eps);
-    var pb = $('#lbPlay');
-    if (pb) { pb.classList.toggle('on', !!limitDemo.playing); var pt2 = limitDemo.playing ? '⏸ 暂停' : '▶ 逐项'; if (pb.textContent !== pt2) pb.textContent = pt2; }
+    if (info && info.textContent !== txt) info.textContent = txt;
+    var es = $('#lbEps'); if (es && Number(es.value) !== eps) es.value = String(eps);
+  }
+  function drawLimitBand(col, L, eps, label) {
+    if (L === null || !isFinite(L)) return;
+    var yA = toScreenY(L + eps), yB = toScreenY(L - eps);
+    ctx.fillStyle = rgba(col, 0.10);
+    ctx.fillRect(0, Math.min(yA, yB), W, Math.abs(yB - yA));
+    ctx.setLineDash([5, 5]); ctx.strokeStyle = rgba(col, 0.55); ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, yA); ctx.lineTo(W, yA); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, yB); ctx.lineTo(W, yB); ctx.stroke();
+    ctx.setLineDash([]);
+    drawBadge(label, W - 110, toScreenY(L) + 24, col, true);
   }
   function drawLimitOverlay() {
     if (!limitDemo) return;
-    var f = findSeqById(limitDemo.seqId);
-    if (!f || !f.show) { syncLimitBar(); return; }
-    var li = seqLimitInfo(f), L = li.L, terms = li.terms;
-    var n = clamp(Math.round(limitDemo.n), 1, 300);
     ctx.save();
-    if (L !== null) {
-      var eps = limitDemo.eps;
-      var yA = toScreenY(L + eps), yB = toScreenY(L - eps);
-      ctx.fillStyle = rgba(f.color, 0.10);
-      ctx.fillRect(0, Math.min(yA, yB), W, Math.abs(yB - yA));
-      ctx.setLineDash([5, 5]); ctx.strokeStyle = rgba(f.color, 0.55); ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(0, yA); ctx.lineTo(W, yA); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, yB); ctx.lineTo(W, yB); ctx.stroke();
-      ctx.setLineDash([]);
-      var syL = toScreenY(L);
-      drawBadge('L ≈ ' + fnum(Math.round(L * 1e4) / 1e4) + ' · ε = ' + eps, W - 110, syL + 24, f.color, true);
-    }
-    var an = terms[n];
-    if (isFinite(an)) {
-      var sp = { x: toScreenX(n), y: toScreenY(an) };
-      if (sp.x >= -20 && sp.x <= W + 20 && sp.y > -20 && sp.y < H + 20) {
-        ctx.setLineDash([3, 4]); ctx.strokeStyle = rgba(f.color, 0.45); ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(sp.x, 54); ctx.lineTo(sp.x, H); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(8), 0, Math.PI * 2); ctx.fillStyle = rgba(f.color, 0.2); ctx.fill();
-        ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(5), 0, Math.PI * 2); ctx.fillStyle = f.color; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    if (limitDemo.kind === 'seq') {
+      var f = findSeqById(limitDemo.seqId);
+      if (!f || !f.show) { ctx.restore(); syncLimitBar(); return; }
+      var li = seqLimitInfo(f), L = li.L, terms = li.terms;
+      var n = clamp(Math.round(limitDemo.n), 1, 300);
+      drawLimitBand(f.color, L, limitDemo.eps, 'L ≈ ' + (L === null ? '—' : fnum(Math.round(L * 1e4) / 1e4)) + ' · ε = ' + limitDemo.eps);
+      var an = terms[n];
+      if (isFinite(an)) {
+        var sp = { x: toScreenX(n), y: toScreenY(an) };
+        if (sp.x >= -20 && sp.x <= W + 20 && sp.y > -20 && sp.y < H + 20) {
+          ctx.setLineDash([3, 4]); ctx.strokeStyle = rgba(f.color, 0.45); ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(sp.x, 54); ctx.lineTo(sp.x, H); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(8), 0, Math.PI * 2); ctx.fillStyle = rgba(f.color, 0.2); ctx.fill();
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(5), 0, Math.PI * 2); ctx.fillStyle = f.color; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+        }
+      }
+    } else {
+      var ff = findFnById(limitDemo.fnId);
+      if (!ff || !ff.show) { ctx.restore(); syncLimitBar(); return; }
+      var colF = ff.color || ACCENT, eps = limitDemo.eps, Lf = limitDemo._L;
+      if (limitDemo.mode === 'x0') {
+        Lf = estLimitAtX0(ff, limitDemo.x0).L;
+        drawLimitBand(colF, Lf, eps, 'L ≈ ' + (Lf === null ? '—' : fnum(Math.round(Lf * 1e4) / 1e4)) + ' · ε = ' + eps);
+        var sx0 = toScreenX(limitDemo.x0);
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = rgba(colF, 0.5); ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(sx0, 50); ctx.lineTo(sx0, H); ctx.stroke(); ctx.setLineDash([]);
+        drawBadge('x₀ = ' + fnum(limitDemo.x0), clamp(sx0, 60, W - 46), 68, colF, false);
+        var dv = limitDemo.delta;
+        [limitDemo.x0 - dv, limitDemo.x0 + dv].forEach(function (xx, k) {
+          var yy = curveValue(ff, xx); if (!isFinite(yy)) return;
+          var sp = toScreen({ x: xx, y: yy });
+          if (sp.y < -30 || sp.y > H + 30) return;
+          ctx.setLineDash([3, 3]); ctx.strokeStyle = rgba(colF, 0.32); ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.moveTo(sp.x, sp.y); ctx.lineTo(sx0, sp.y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(7), 0, Math.PI * 2); ctx.fillStyle = rgba(colF, 0.2); ctx.fill();
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(4.4), 0, Math.PI * 2); ctx.fillStyle = k ? '#fff' : colF; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = colF; if (k) ctx.stroke();
+        });
+      } else {
+        Lf = tailLimitOf(ff, 1);
+        drawLimitBand(colF, Lf, eps, 'L ≈ ' + (Lf === null ? '—' : fnum(Math.round(Lf * 1e4) / 1e4)) + ' · ε = ' + eps);
+        var fy = curveValue(ff, limitDemo.X);
+        if (isFinite(fy)) {
+          var sp2 = toScreen({ x: limitDemo.X, y: fy });
+          if (sp2.x >= -30 && sp2.x <= W + 30 && sp2.y > -30 && sp2.y < H + 30) {
+            ctx.setLineDash([3, 4]); ctx.strokeStyle = rgba(colF, 0.45); ctx.lineWidth = 1.1;
+            ctx.beginPath(); ctx.moveTo(sp2.x, 50); ctx.lineTo(sp2.x, H); ctx.stroke(); ctx.setLineDash([]);
+            ctx.beginPath(); ctx.arc(sp2.x, sp2.y, lw(7), 0, Math.PI * 2); ctx.fillStyle = rgba(colF, 0.22); ctx.fill();
+            ctx.beginPath(); ctx.arc(sp2.x, sp2.y, lw(4.6), 0, Math.PI * 2); ctx.fillStyle = colF; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+          }
+        }
       }
     }
     ctx.restore();
@@ -6343,6 +6604,14 @@
     if (lbN) lbN.addEventListener('input', function () { if (limitDemo) { limitDemo.n = clamp(Number(lbN.value) || 1, 1, 300); syncLimitBar(); schedule(); } });
     var lbEps = $('#lbEps');
     if (lbEps) lbEps.addEventListener('change', function () { if (limitDemo) { limitDemo.eps = Number(lbEps.value) || 0.05; syncLimitBar(); schedule(); } });
+    var lbMode = $('#lbMode');
+    if (lbMode) lbMode.addEventListener('change', function () { if (limitDemo && limitDemo.kind === 'func') { limitDemo.mode = lbMode.value === 'inf' ? 'inf' : 'x0'; applyFuncLimitView(); syncLimitBar(); schedule(); } });
+    var lbX0 = $('#lbX0');
+    if (lbX0) lbX0.addEventListener('change', function () { if (limitDemo && limitDemo.kind === 'func') { var vx = parseFloat(lbX0.value); if (isFinite(vx)) { limitDemo.x0 = vx; if (limitDemo.mode === 'x0') applyFuncLimitView(); } else lbX0.value = String(limitDemo.x0); syncLimitBar(); schedule(); } });
+    var lbDelta = $('#lbDelta');
+    if (lbDelta) lbDelta.addEventListener('input', function () { if (limitDemo && limitDemo.kind === 'func') { limitDemo.delta = sliderToDelta(lbDelta.value); syncLimitBar(); schedule(); } });
+    var lbXInf = $('#lbXInf');
+    if (lbXInf) lbXInf.addEventListener('input', function () { if (limitDemo && limitDemo.kind === 'func') { limitDemo.X = XFromSlider(lbXInf.value); if (limitDemo.mode === 'inf') applyFuncLimitView(); syncLimitBar(); schedule(); } });
     var lbPlay = $('#lbPlay'); if (lbPlay) lbPlay.addEventListener('click', toggleLimitPlay);
     var lbClose = $('#lbClose'); if (lbClose) lbClose.addEventListener('click', closeSeqLimitDemo);
     var lbBar = $('#limitBar'); if (lbBar) lbBar.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
@@ -6441,7 +6710,7 @@
         toast(autoReturn ? '完成后自动回到选择' : '已关闭自动返回：保持当前工具连续构造', 1500);
       });
       tm.appendChild(optBtn);
-      tm.appendChild(el('div', 'tmenu-foot', '快捷键：V 移动 · P 手绘 · E 橡皮 · T 点 · S 线段 · L 直线 · C 圆 · G 多边形 · A 角度 · K 标记 · N 文字 · Esc 取消 / 结束 · Ctrl+Z 撤销'));
+      tm.appendChild(el('div', 'tmenu-foot', '快捷键：V 移动 · P 手绘 · E 橡皮 · T 点 · S 线段 · L 直线 · C 圆 · G 多边形 · A 角度 · K 标记 · N 文字 · Esc 取消 · Ctrl+Z 撤销 · Ctrl+C/V 复制粘贴 · Ctrl+D 再制'));
     }
     if (moreBtn) moreBtn.addEventListener('click', function (ev) {
       if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -6533,6 +6802,9 @@
       if (tlEl && !tlEl.hidden) { if (key === 'escape') { e.preventDefault(); closeTplLib(); } return; }
       if (key === 'escape' && toolMenuOpen) { e.preventDefault(); closeToolMenu(); return; }
       if (key === 'escape' && sceneMenuOpen) { e.preventDefault(); closeSceneMenu(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'c') { if (selectedIds().length) { e.preventDefault(); copySelection(); } return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'v') { e.preventDefault(); pasteClipboard(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'd') { e.preventDefault(); if (selectedIds().length) { copySelection(true); pasteClipboard(); } return; }
       if (!mode3d && !e.ctrlKey && !e.metaKey && !e.altKey && key === 'b') {
         e.preventDefault(); setBoxMode(!boxMode);
         toast(boxMode ? '框选模式已开启：拖空白画框（B 或 Esc 退出）' : '框选模式已关闭', 1500);
@@ -6700,6 +6972,40 @@
         addItem({ kind: 'conic', focus: F.id, dir: dir.id, e: 1, color: '#2f6bff' });
         tplText(-3.2, 2.7, 'e = 1：抛物线；在面板拖动 e 可变为椭圆 / 双曲线', '#64748b', 12);
       }
+    },
+    {
+      id: 'poly-glider', name: '多边形周界动点', tag: '必修二',
+      desc: '动点 P 沿 △ABC 周界运动；点选 P 后按「动画」或直接拖动，连接定点 Q 观察线段与最值',
+      build: function () {
+        view.scale = 62; view.cx = 0; view.cy = 0;
+        var A = tplPoint(-2.6, -1.4, '#94a3b8'), B = tplPoint(2.4, -1.4, '#94a3b8'), C = tplPoint(0.2, 1.9, '#94a3b8');
+        var poly = tplPoly([A, B, C], '#2f6bff');
+        var P = tplGlider(poly, 0.55, '#e2572b');
+        var Q = tplPoint(-3.4, 1.6, '#0e9fa6');
+        tplSeg(Q, P, '#0e9fa6');
+        tplText(-4.6, -2.3, '动点 P 沿 △ABC 周界运动：点 P 后按「动画」或拖动', '#64748b', 13);
+      }
+    },
+    {
+      id: 'hook-asym', name: '对勾函数与渐近线', tag: '必修一',
+      desc: 'y = x + a/x：拖动参数 a 或播放；已开启「渐近线」叠加层（y = x 与 x = 0）',
+      build: function () {
+        view.scale = 44; view.cx = 0; view.cy = 0;
+        var f = tplFn('x + a/x', { a: 1 }, '#2f6bff');
+        if (f) f.asym = true;
+        tplFn('x', null, '#94a3b8');
+        tplText(-5.2, 4.0, 'y = x + a/x（a > 0）：渐近线 y = x 与 x = 0', '#64748b', 13);
+      }
+    },
+    {
+      id: 'piecewise', name: '分段函数', tag: '必修一',
+      desc: 'y = x<0 ? -x : x 与 x<1 ? x^2 : 2x-1：条件 ? 值1 : 值2 语法，可在曲线上放点拖动',
+      build: function () {
+        view.scale = 54; view.cx = 0; view.cy = 0;
+        tplFn('x < 0 ? -x : x', null, '#2f6bff');
+        tplFn('x < 1 ? x^2 : 2x - 1', null, '#e2572b');
+        tplText(-5.0, 3.6, '分段函数：<条件> ? <值1> : <值2>', '#64748b', 13);
+      }
     }
   ];
   function renderTplLib() {
@@ -6801,7 +7107,9 @@
         paramAnims: Object.keys(paramAnims),
         params: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, params: f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max }; }) }; }),
         asym: scene.funcs.filter(function (f) { return !!f.asym; }).map(function (f) { return f.expr; }),
-        limitDemo: limitDemo ? { expr: (findSeqById(limitDemo.seqId) || {}).expr || null, n: limitDemo.n, eps: limitDemo.eps, playing: !!limitDemo.playing } : null,
+        clipboard: clipboard ? { count: clipboard.items.length, top: clipboard.top.length } : null,
+        templates: LESSON_TEMPLATES.length,
+        limitDemo: limitDemo ? (limitDemo.kind === 'seq' ? { kind: 'seq', expr: (findSeqById(limitDemo.seqId) || {}).expr || null, n: limitDemo.n, eps: limitDemo.eps, playing: !!limitDemo.playing } : { kind: 'func', expr: (findFnById(limitDemo.fnId) || {}).expr || null, mode: limitDemo.mode, x0: limitDemo.x0, delta: limitDemo.delta, X: limitDemo.X, eps: limitDemo.eps }) : null,
         analysis: analysis && analysis.result ? { fnId: analysis.fnId, items: analysis.result.items.slice(), axis: analysis.result.axis } : null,
         fnBuilder: fnBuild ? {
           view: fnBuild.view,
@@ -6848,9 +7156,15 @@
     setBoxMode: setBoxMode,
     asymInfo: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { try { return detectAsymptotes(scene.funcs[i]); } catch (_) { return null; } } return null; },
     regularizeInk: regularizeInk,
+    copy: function () { return copySelection(); },
+    evalFn: function (expr, x) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) return curveValue(scene.funcs[i], x); return null; },
+    evalSeq: function (expr, n) { for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].expr === expr) { var t = computeSeqTerms(scene.seqs[i], Math.max(2, n || 2)); return t[n || 1]; } return null; },
+    paste: function () { return pasteClipboard(); },
     asymToggle: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { toggleAsym(scene.funcs[i]); return !!scene.funcs[i].asym; } return null; },
     seqLimitDemo: function (expr) { for (var i = 0; i < scene.seqs.length; i++) if (scene.seqs[i].expr === expr) { toggleSeqLimitDemo(scene.seqs[i]); return true; } return false; },
-    setLimitDemo: function (n, eps) { if (!limitDemo) return; if (n != null) limitDemo.n = clamp(Math.round(n), 1, 300); if (eps != null) limitDemo.eps = Number(eps) || 0.05; syncLimitBar(); schedule(); },
+    setLimitDemo: function (n, eps) { if (!limitDemo || limitDemo.kind !== 'seq') return; if (n != null) limitDemo.n = clamp(Math.round(n), 1, 300); if (eps != null) limitDemo.eps = Number(eps) || 0.05; syncLimitBar(); schedule(); },
+    funcLimitDemo: function (expr) { for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { toggleFuncLimitDemo(scene.funcs[i]); return true; } return false; },
+    setFuncLimit: function (o) { if (!limitDemo || limitDemo.kind !== 'func' || !o) return; if (o.mode) limitDemo.mode = o.mode === 'inf' ? 'inf' : 'x0'; if (o.x0 != null) limitDemo.x0 = Number(o.x0); if (o.delta != null) limitDemo.delta = clamp(Number(o.delta), 1e-4, 2); if (o.X != null) limitDemo.X = clamp(Number(o.X), 2, 200); if (o.eps != null) limitDemo.eps = Number(o.eps) || 0.05; applyFuncLimitView(); syncLimitBar(); schedule(); },
     openPanel: function () { openPanel(true); },
     closePanel: function () { openPanel(false); },
     setView: function (cx, cy, scale) { view.cx = cx; view.cy = cy; if (scale) view.scale = scale; schedule(); },

@@ -818,3 +818,6 @@ body.touch-board #palette .pact, body.touch-board #palette .pdel { height: 34px;
 }
 .fcard-btn.on { background: var(--blue); border-color: var(--blue); border-style: solid; color: #fff; }
 body.touch-board .fcard-btn { height: 36px; font-size: 12.5px; }
+.lb-ctl { display: inline-flex; align-items: center; gap: 8px; }
+.lb-ctl span { font-family: var(--mono); font-size: 12px; color: #1e293b; min-width: 34px; }
+#limitBar input[type=number] { width: 58px; height: 24px; border-radius: 7px; border: 1px solid var(--line); padding: 0 6px; font-size: 12px; font-family: var(--mono); }
