@@ -103,6 +103,15 @@
   try { psCollapsed = localStorage.getItem(PS_COLLAPSE_KEY) === '1'; } catch (_) {}
   var objDrag = null;
   var vints = null;               /* OPT_B12_DONE */
+  var boxMode = false;
+  var holdTimer = 0;
+  var RECOG_KEY = 'labfloat.mathboard.recog';
+  var BOX_KEY = 'labfloat.mathboard.boxmode';
+  var RECOG_TOL = { strict: 0.055, standard: 0.065, loose: 0.075 };
+  var RECOG_NAMES = { strict: '严格', standard: '标准', loose: '宽松' };
+  var recogLevel = 'standard';
+  try { var rl0 = localStorage.getItem(RECOG_KEY); if (rl0 === 'strict' || rl0 === 'loose') recogLevel = rl0; } catch (_) {}
+  try { boxMode = localStorage.getItem(BOX_KEY) === '1'; } catch (_) {}
   var drawCreate = null;
   var boxSel = null;
   var multiSel = [];              /* OPT_B3_DONE */
@@ -522,6 +531,7 @@
       if (!par) return null;
       if (par.kind === 'segment') return { type: 't', vals: linspace(0, 1, 140) };
       if (par.kind === 'circle' || par.kind === 'ellipse') return { type: 't', vals: linspace(0, Math.PI * 2, 220) };
+      if (par.kind === 'polygon') { var npd = par.pts.length; if (npd < 3) return null; return { type: 't', vals: linspace(0, npd, 180) }; }
       if (par.kind === 'line') {
         var g = lineGeom(par); if (!g) return null;
         var d2 = g.d.x * g.d.x + g.d.y * g.d.y;
@@ -771,6 +781,14 @@
         var ep = ellipsePoint(eg, it.t);
         it.x = ep.x; it.y = ep.y; return;
       }
+      if (par.kind === 'polygon') {
+        var np = par.pts.length; if (np < 3) { it.x = NaN; it.y = NaN; return; }
+        var pt0 = ((Number(it.t) || 0) % np + np) % np;
+        var ei = Math.floor(pt0), eu = pt0 - ei;
+        var ea = ptOf(par.pts[ei]), eb = ptOf(par.pts[(ei + 1) % np]);
+        if (!ea || !eb) { it.x = NaN; it.y = NaN; return; }
+        it.x = lerp(ea.x, eb.x, eu); it.y = lerp(ea.y, eb.y, eu); return;
+      }
       it.x = NaN; it.y = NaN; return;
     }
     if (it.dep === 'inter') {
@@ -811,6 +829,19 @@
       var u = dx * eg.ux + dy * eg.uy, v = -dx * eg.uy + dy * eg.ux;
       return Math.atan2(v / eg.b, u / eg.a);
     }
+    if (obj.kind === 'polygon') {
+      /* perimeter parameter t in [0, n): side index + fraction */
+      var best = 0, bd = Infinity;
+      for (var pi = 0; pi < obj.pts.length; pi++) {
+        var pa = ptOf(obj.pts[pi]), pb = ptOf(obj.pts[(pi + 1) % obj.pts.length]);
+        if (!pa || !pb) continue;
+        var pdx = pb.x - pa.x, pdy = pb.y - pa.y, pL2 = pdx * pdx + pdy * pdy;
+        var pu = pL2 < 1e-12 ? 0 : clamp(((w.x - pa.x) * pdx + (w.y - pa.y) * pdy) / pL2, 0, 1);
+        var pd = Math.hypot(w.x - (pa.x + pdx * pu), w.y - (pa.y + pdy * pu));
+        if (pd < bd) { bd = pd; best = pi + pu; }
+      }
+      return best;
+    }
     return 0;
   }
   function dragPointTo(it, w) {
@@ -828,6 +859,8 @@
       } else if (par.kind === 'line') {
         it.t = paramOnObject(par, w);
       } else if (par.kind === 'circle') {
+        it.t = paramOnObject(par, w);
+      } else if (par.kind === 'ellipse' || par.kind === 'polygon') {
         it.t = paramOnObject(par, w);
       }
     }
@@ -901,7 +934,7 @@
       computeAll();
       return ip.id;
     }
-    var obj = hitObject(s, 13);
+    var obj = hitObject(s, 13, true);
     if (obj) {
       var gp = addItem({ kind: 'point', dep: 'glider', on: obj.id, t: paramOnObject(obj, w), color: ACCENT });
       computeAll();
@@ -1036,10 +1069,10 @@
     }
     return Infinity;
   }
-  function hitObject(s, r) {
+  function hitObject(s, r, withPoly) {
     for (var i = scene.items.length - 1; i >= 0; i--) {
       var it = scene.items[i];
-      if (it.kind !== 'segment' && it.kind !== 'line' && it.kind !== 'circle' && it.kind !== 'ellipse') continue;
+      if (it.kind !== 'segment' && it.kind !== 'line' && it.kind !== 'circle' && it.kind !== 'ellipse' && !(withPoly && it.kind === 'polygon')) continue;
       if (distToObjectPx(it, s) <= r) return it;
     }
     return null;
@@ -2035,6 +2068,16 @@
         addP('三中线', '顶点与对边中点相连', function () { polygonAction(it, 'median'); });
         addP('内角', '为每个内角创建角度标记', function () { polygonAction(it, 'angles'); });
         addP('标注边角', '显示边长 / 面积并标出内角', function () { polygonAction(it, 'annotate'); });
+        if (it.hand && it.hand.raw) {
+          if (it.pts.length !== 3) addP('改判三角形', '把这笔手绘按最接近的三条边规整为三角形', function () { reclassHandPoly(it, 'tri'); });
+          else {
+            var bpk = basePolygonWorld(it.hand.raw);
+            if (bpk && bpk.length > 3) addP('按笔迹还原为' + bpk.length + '边形', '不做三角归整，保留原始弯折顶点', function () { reclassHandPoly(it, 'poly'); });
+          }
+          addP('还原笔迹', '撤销规整，恢复为手写笔迹', function () { reclassHandPoly(it, 'ink'); });
+        }
+      } else if (it.kind === 'ink') {
+        addP('规整为图形', '按当前灵敏度把手写笔迹重新识别为圆 / 椭圆 / 线段 / 矩形 / 三角形 / 多边形', function () { regularizeInk(it); });
       }
     }
     return acts;
@@ -2067,7 +2110,7 @@
     var acts = contextActions(ids.filter(function (id) { return !!getItem(id); }));
     if (acts.length) {
       var sp1 = document.createElement('span'); sp1.className = 'pal-sep'; pal.appendChild(sp1);
-      acts.slice(0, 6).forEach(function (act) {
+      acts.slice(0, 8).forEach(function (act) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'pact' + (act.on ? ' on' : ''); b.textContent = act.label; b.title = act.title || act.label;
         b.addEventListener('click', function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); act.run(); });
@@ -2647,8 +2690,94 @@
     }
     return Math.sqrt(sum / n);
   }
-  function recognize(raw) {
+  /* ---------- P0-1: adjustable hand-drawn recognition ---------- */
+  function arcBulge(pts, a, b) {
+    var n = pts.length; if (n < 3) return 0;
+    var ia = -1, ib = -1, da = Infinity, db = Infinity;
+    for (var i = 0; i < n; i++) {
+      var d1 = (pts[i].x - a.x) * (pts[i].x - a.x) + (pts[i].y - a.y) * (pts[i].y - a.y);
+      if (d1 < da) { da = d1; ia = i; }
+      var d2 = (pts[i].x - b.x) * (pts[i].x - b.x) + (pts[i].y - b.y) * (pts[i].y - b.y);
+      if (d2 < db) { db = d2; ib = i; }
+    }
+    if (ia < 0 || ib < 0) return 0;
+    var fwd = (ib - ia + n) % n, bwd = n - fwd, start, len;
+    if (fwd <= bwd) { start = ia; len = fwd; } else { start = ib; len = bwd; }
+    var maxD = 0;
+    for (var k = 1; k < len; k++) {
+      var d = distPointSeg(pts[(start + k) % n], a, b);
+      if (d > maxD) maxD = d;
+    }
+    return maxD;
+  }
+  function cornerTurn(verts, i) {
+    var n = verts.length;
+    return 180 - angleAt(verts[(i - 1 + n) % n], verts[i], verts[(i + 1) % n]);
+  }
+  function lineInterXY(p1, p2, p3, p4) {
+    var d1x = p2.x - p1.x, d1y = p2.y - p1.y, d2x = p4.x - p3.x, d2y = p4.y - p3.y;
+    var den = d1x * d2y - d1y * d2x;
+    if (Math.abs(den) < 1e-9) return null;
+    var t = ((p3.x - p1.x) * d2y - (p3.y - p1.y) * d2x) / den;
+    return { x: p1.x + d1x * t, y: p1.y + d1y * t };
+  }
+  /* Arc rounding: merge the short-edge vertex pair that RDP split out of one rounded corner. Straight chamfers are NOT merged. */
+  function mergeCornerPairs(pts, verts, L, lim) {
+    var out = verts.map(function (p) { return { x: p.x, y: p.y }; });
+    var arcMin = Math.max(2.5, 0.012 * L), guard = 0;
+    while (out.length > 3 && guard++ < 12) {
+      var n = out.length, best = -1, bestLen = Infinity;
+      for (var i = 0; i < n; i++) {
+        var j = (i + 1) % n, e = dist(out[i], out[j]);
+        if (e >= lim) continue;
+        var ti = cornerTurn(out, i), tj = cornerTurn(out, j);
+        if (ti <= 0 || tj <= 0) continue;
+        if (ti + tj < 45 || ti + tj > 175) continue;
+        if (arcBulge(pts, out[i], out[j]) < arcMin) continue;
+        if (e < bestLen) { bestLen = e; best = i; }
+      }
+      if (best < 0) break;
+      var bi = best, bj = (best + 1) % n, prev = out[(bi - 1 + n) % n], a = out[bi], b = out[bj], next = out[(bj + 1) % n];
+      var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      var ip = lineInterXY(prev, a, b, next);
+      if (ip) { var reach = Math.max(dist(a, prev), dist(b, next)) + dist(a, b); if (dist(ip, mid) < 0.35 * reach + 8) mid = ip; }
+      var nxt = [];
+      for (var k = 0; k < n; k++) { if (k === bi) { nxt.push(mid); continue; } if (k === bj) continue; nxt.push(out[k]); }
+      out = nxt;
+    }
+    return out;
+  }
+  /* Drop "soft" vertices in the middle of a bowed side (tiny exterior turn); keep the two ends of a straight chamfer. */
+  function dropSoftCorners(pts, verts, L, lim) {
+    var out = verts.map(function (p) { return { x: p.x, y: p.y }; });
+    var arcMin = Math.max(2.5, 0.012 * L), guard = 0;
+    while (out.length > 3 && guard++ < 12) {
+      var n = out.length, idx = -1, minT = 33;
+      for (var i = 0; i < n; i++) {
+        var t = cornerTurn(out, i);
+        if (!(t > 0 && t < minT)) continue;
+        var j = (i + 1) % n, k = (i - 1 + n) % n;
+        if (dist(out[i], out[j]) < lim && arcBulge(pts, out[i], out[j]) < arcMin) continue;
+        if (dist(out[i], out[k]) < lim && arcBulge(pts, out[k], out[i]) < arcMin) continue;
+        minT = t; idx = i;
+      }
+      if (idx < 0) break;
+      out.splice(idx, 1);
+    }
+    return out;
+  }
+  function simplifiedCorners(pts, verts, L) {
+    var lim = Math.max(14, 0.09 * L);
+    return dropSoftCorners(pts, mergeCornerPairs(pts, verts, L, lim), L, lim);
+  }
+  function meanSideLen(v) {
+    var s = 0;
+    for (var i = 0; i < v.length; i++) s += dist(v[i], v[(i + 1) % v.length]);
+    return s / Math.max(1, v.length);
+  }
+  function recognize(raw, level) {
     if (!raw || raw.length < 4) return null;
+    var tol = RECOG_TOL[level] || RECOG_TOL[recogLevel] || 0.065;
     var pts = resample(raw, 2.5);
     var n = pts.length;
     if (n < 5) return null;
@@ -2694,6 +2823,15 @@
       if (k >= 3 && k <= 7) {
         var pErr = polyRms(pts, verts);
         if (el && elPx < pErr * 0.75) return { type: 'ellipse', cx: el.cx, cy: el.cy, a: el.a, b: el.b, angle: el.angle };
+        // Try simpler hypotheses first (triangle / rect); accept only when the stroke still fits, otherwise fall back to RDP-count rules.
+        var simp = simplifiedCorners(pts, verts, L);
+        if (simp.length < k && simp.length === 3) {
+          if (polyRms(pts, simp) / Math.max(1, meanSideLen(simp)) <= tol) return { type: 'poly', pts: simp, simplified: true };
+        } else if (simp.length < k && simp.length === 4) {
+          var okS = true;
+          for (var js = 0; js < 4; js++) { var as4 = angleAt(simp[(js + 3) % 4], simp[js], simp[(js + 1) % 4]); if (as4 < 65 || as4 > 115) { okS = false; break; } }
+          if (okS && polyRms(pts, simp) / Math.max(1, meanSideLen(simp)) <= 0.05) return { type: 'rect', pts: buildRect(simp, pts) };
+        }
         if (k === 3) return { type: 'poly', pts: verts };
         if (k === 4) {
           var ok = true;
@@ -2744,58 +2882,157 @@
     // keep as ink
     pushHistory();
     var wpts = resample(ptsScreen, 3.2).map(toWorld);
-    addItem({ kind: 'ink', pts: wpts, color: INK, lw: 2.4 });
+    var ink = addItem({ kind: 'ink', pts: wpts, color: INK, lw: 2.4 });
+    selection = ink.id; multiSel = [];
     afterChange();
-    toast('未识别为规则图形，已保留手绘笔迹', 1300);
+    updateDelBtn();
+    toast('未识别为规则图形，已保留手写笔迹（可调「显示 ▾ → 手绘规整」，再点气泡「规整为图形」）', 2600);
+  }
+  function polyRecName(rec) {
+    if (!rec || !rec.pts) return '';
+    if (rec.type === 'rect') {
+      var l0 = dist(rec.pts[0], rec.pts[1]), l1 = dist(rec.pts[1], rec.pts[2]);
+      var ratio = Math.min(l0, l1) / Math.max(l0, l1, 1);
+      return ratio > 0.9 ? '已规整为正方形' : '已规整为矩形';
+    }
+    if (rec.pts.length === 3) return '已规整为三角形';
+    return '已规整为' + rec.pts.length + '边形';
+  }
+  function addPolyFromWorldPts(worldPts, rawWorld) {
+    var ids = [];
+    for (var i = 0; i < worldPts.length; i++) ids.push(addItem({ kind: 'point', x: worldPts[i].x, y: worldPts[i].y, dep: null, color: ACCENT }).id);
+    return addItem({ kind: 'polygon', pts: ids, color: ACCENT, hand: rawWorld && rawWorld.length ? { raw: rawWorld } : null });
+  }
+  /* Build any recognized shape from a WORLD-space rec. rawWorld (world pts) is stored on hand polygons for later re-classification. */
+  function createShapeFromWorldRec(rec, rawWorld) {
+    var created = null, msg = '';
+    if (!rec) return { created: null, msg: '' };
+    if (rec.type === 'circle') {
+      var pc = addItem({ kind: 'point', x: rec.cx, y: rec.cy, dep: null, color: ACCENT });
+      var pr = addItem({ kind: 'point', x: rec.cx + rec.r, y: rec.cy, dep: null, color: ACCENT });
+      created = addItem({ kind: 'circle', p1: pc.id, p2: pr.id, color: ACCENT });
+      msg = '已规整为圆 · r = ' + fnum(rec.r);
+    } else if (rec.type === 'ellipse') {
+      var ea = rec.angle || 0;
+      var epc = addItem({ kind: 'point', x: rec.cx, y: rec.cy, dep: null, color: ACCENT });
+      var epa = addItem({ kind: 'point', x: rec.cx + Math.cos(ea) * rec.a, y: rec.cy + Math.sin(ea) * rec.a, dep: null, color: ACCENT });
+      var epb = addItem({ kind: 'point', x: rec.cx - Math.sin(ea) * rec.b, y: rec.cy + Math.cos(ea) * rec.b, dep: null, color: ACCENT });
+      created = addItem({ kind: 'ellipse', p1: epc.id, p2: epa.id, p3: epb.id, color: ACCENT });
+      msg = '已规整为椭圆 · a = ' + fnum(rec.a) + ', b = ' + fnum(rec.b);
+    } else if (rec.type === 'line') {
+      var la = addItem({ kind: 'point', x: rec.x1, y: rec.y1, dep: null, color: ACCENT });
+      var lb = addItem({ kind: 'point', x: rec.x2, y: rec.y2, dep: null, color: ACCENT });
+      created = addItem({ kind: 'segment', p1: la.id, p2: lb.id, color: ACCENT });
+      msg = '已规整为线段';
+    } else if (rec.type === 'rect' || rec.type === 'poly') {
+      created = addPolyFromWorldPts(rec.pts, rawWorld);
+      msg = polyRecName(rec);
+    }
+    return { created: created, msg: msg };
+  }
+  /* rec (screen px) -> rec (world) */
+  function recScreenToWorld(rec) {
+    var w = { type: rec.type };
+    if (rec.type === 'circle') { var c = toWorld({ x: rec.cx, y: rec.cy }); w.cx = c.x; w.cy = c.y; w.r = rec.r / view.scale; }
+    else if (rec.type === 'ellipse') { var ce = toWorld({ x: rec.cx, y: rec.cy }); w.cx = ce.x; w.cy = ce.y; w.a = rec.a / view.scale; w.b = rec.b / view.scale; w.angle = -rec.angle; }
+    else if (rec.type === 'line') { var p1 = toWorld({ x: rec.x1, y: rec.y1 }), p2 = toWorld({ x: rec.x2, y: rec.y2 }); w.x1 = p1.x; w.y1 = p1.y; w.x2 = p2.x; w.y2 = p2.y; }
+    else if (rec.pts) { w.pts = rec.pts.map(function (p) { return toWorld(p); }); if (rec.simplified) w.simplified = true; }
+    return w;
+  }
+  function rawToPx(rawWorld) {
+    var sc = view.scale || 64;
+    return rawWorld.map(function (p) { return Array.isArray(p) ? { x: p[0] * sc, y: p[1] * sc } : { x: p.x * sc, y: p.y * sc }; });
+  }
+  /* Re-run recognition on a raw WORLD stroke; returns a WORLD-space rec (used by ink 规整 / 改判). */
+  function recognizeWorld(rawWorld, level) {
+    if (!rawWorld || rawWorld.length < 4) return null;
+    var sc = view.scale || 64;
+    var rec = recognize(rawToPx(rawWorld), level);
+    if (!rec) return null;
+    if (rec.type === 'circle') { rec.cx /= sc; rec.cy /= sc; rec.r /= sc; }
+    else if (rec.type === 'ellipse') { rec.cx /= sc; rec.cy /= sc; rec.a /= sc; rec.b /= sc; }
+    else if (rec.type === 'line') { rec.x1 /= sc; rec.y1 /= sc; rec.x2 /= sc; rec.y2 /= sc; }
+    else if (rec.pts) rec.pts = rec.pts.map(function (p) { return { x: p.x / sc, y: p.y / sc }; });
+    return rec;
+  }
+  function basePolygonWorld(rawWorld) {
+    var sc = view.scale || 64, pts = resample(rawToPx(rawWorld), 2.5), L = polyLen(pts);
+    if (L < 28) return null;
+    var verts = rdpClosed(pts, Math.max(6, 0.026 * L));
+    if (verts.length < 3 || verts.length > 8) return null;
+    return verts.map(function (p) { return { x: p.x / sc, y: p.y / sc }; });
+  }
+  function forceTriWorld(rawWorld) {
+    var sc = view.scale || 64, pts = resample(rawToPx(rawWorld), 2.5), L = polyLen(pts);
+    if (L < 28) return null;
+    var v = simplifiedCorners(pts, rdpClosed(pts, Math.max(6, 0.026 * L)), L);
+    var guard = 0;
+    while (v.length > 3 && guard++ < 8) {
+      var mi = -1, mt = Infinity;
+      for (var i = 0; i < v.length; i++) { var t = cornerTurn(v, i); if (t > 0 && t < mt) { mt = t; mi = i; } }
+      if (mi < 0) break;
+      v.splice(mi, 1);
+    }
+    if (v.length !== 3) return null;
+    return v.map(function (p) { return { x: p.x / sc, y: p.y / sc }; });
   }
   function acceptStroke(ptsScreen) {
     var rec = null;
     try { rec = recognize(ptsScreen); } catch (_) { rec = null; }
     if (!rec) { rejectStroke(ptsScreen); return; }
     pushHistory();
-    var created = null, msg = '', fxItem = null;
-    if (rec.type === 'circle') {
-      var cw = toWorld({ x: rec.cx, y: rec.cy });
-      var rw = rec.r / view.scale;
-      var pc = addItem({ kind: 'point', x: cw.x, y: cw.y, dep: null, color: ACCENT });
-      var pr = addItem({ kind: 'point', x: cw.x + rw, y: cw.y, dep: null, color: ACCENT });
-      created = addItem({ kind: 'circle', p1: pc.id, p2: pr.id, color: ACCENT });
-      fxItem = created;
-      msg = '已规整为圆 · r = ' + fnum(rw);
-    } else if (rec.type === 'ellipse') {
-      var ew = toWorld({ x: rec.cx, y: rec.cy });
-      var aw = rec.a / view.scale, bw2 = rec.b / view.scale;
-      var eang = -rec.angle;
-      var epc = addItem({ kind: 'point', x: ew.x, y: ew.y, dep: null, color: ACCENT });
-      var epa = addItem({ kind: 'point', x: ew.x + Math.cos(eang) * aw, y: ew.y + Math.sin(eang) * aw, dep: null, color: ACCENT });
-      var epb = addItem({ kind: 'point', x: ew.x - Math.sin(eang) * bw2, y: ew.y + Math.cos(eang) * bw2, dep: null, color: ACCENT });
-      created = addItem({ kind: 'ellipse', p1: epc.id, p2: epa.id, p3: epb.id, color: ACCENT });
-      fxItem = created;
-      msg = '已规整为椭圆 · a = ' + fnum(aw) + ', b = ' + fnum(bw2);
-    } else if (rec.type === 'line') {
-      var a = addItem({ kind: 'point', x: toWorld({ x: rec.x1, y: rec.y1 }).x, y: toWorld({ x: rec.x1, y: rec.y1 }).y, dep: null, color: ACCENT });
-      var b = addItem({ kind: 'point', x: toWorld({ x: rec.x2, y: rec.y2 }).x, y: toWorld({ x: rec.x2, y: rec.y2 }).y, dep: null, color: ACCENT });
-      created = addItem({ kind: 'segment', p1: a.id, p2: b.id, color: ACCENT });
-      msg = '已规整为线段';
-    } else if (rec.type === 'rect' || rec.type === 'poly') {
-      var ids = [];
-      for (var i = 0; i < rec.pts.length; i++) {
-        var w = toWorld(rec.pts[i]);
-        ids.push(addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT }).id);
-      }
-      created = addItem({ kind: 'polygon', pts: ids, color: ACCENT });
-      fxItem = created;
-      if (rec.type === 'rect') {
-        var l0 = dist(rec.pts[0], rec.pts[1]), l1 = dist(rec.pts[1], rec.pts[2]);
-        var ratio = Math.min(l0, l1) / Math.max(l0, l1, 1);
-        msg = ratio > 0.9 ? '已规整为正方形' : '已规整为矩形';
-      } else if (rec.pts.length === 3) msg = '已规整为三角形';
-      else msg = '已规整为' + rec.pts.length + '边形';
-    }
+    var rawW = resample(ptsScreen, 3.2).map(toWorld);
+    var made = { created: null, msg: '' };
+    try { made = createShapeFromWorldRec(recScreenToWorld(rec), rawW); } catch (_) { made = { created: null, msg: '' }; }
+    var created = made.created;
     if (!created) { hist.pop(); rejectStroke(ptsScreen); return; }
-    if (fxItem) startFx(fxItem, ptsScreen);
+    fx = null;
+    startFx(created, ptsScreen);
+    selection = created.id; multiSel = [];
     afterChange();
-    toast(msg, 1500);
+    updateDelBtn();
+    toast(made.msg, 2400, '撤销', undo);
+  }
+  /* Replace a hand-recognized shape by re-classifying its stored raw stroke: 'tri' forced triangle / 'poly' faithful RDP polygon / 'ink' restore pen stroke. */
+  function reclassHandPoly(poly, mode) {
+    var raw = poly && poly.hand && poly.hand.raw;
+    if (!raw || raw.length < 6) { toast('缺少原始笔迹，无法改判', 1400); return; }
+    if (mode === 'ink') {
+      pushHistory();
+      removeWithDependents(poly.id); rebuildMap();
+      var ink = addItem({ kind: 'ink', pts: raw.map(function (p) { return Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y }; }), color: INK, lw: 2.4 });
+      selection = ink.id; multiSel = []; fx = null;
+      afterChange(); updateDelBtn();
+      toast('已还原为手写笔迹', 2000, '撤销', undo);
+      return;
+    }
+    var target = mode === 'tri' ? forceTriWorld(raw) : basePolygonWorld(raw);
+    if (!target || target.length < 3) { toast('这笔笔迹无法改判（顶点不足）', 1500); return; }
+    if (mode === 'poly' && target.length === 3) { toast('笔迹顶点本身就是 3 个，保持三角形', 1500); return; }
+    var scr = rawToPx(raw);
+    pushHistory();
+    removeWithDependents(poly.id); rebuildMap();
+    var created = addPolyFromWorldPts(target, raw);
+    selection = created.id; multiSel = []; fx = null;
+    startFx(created, scr);
+    afterChange(); updateDelBtn();
+    toast((mode === 'tri' ? '已改判为三角形' : '已按笔迹改判为 ' + target.length + ' 边形'), 2000, '撤销', undo);
+  }
+  function regularizeInk(ink) {
+    if (!ink || ink.kind !== 'ink') return;
+    var rec = recognizeWorld(ink.pts, recogLevel);
+    if (!rec) { toast('当前灵敏度（' + RECOG_NAMES[recogLevel] + '）下未识别为规则图形；可在「显示 ▾ → 手绘规整」调宽松后再试', 2400); return; }
+    var rawW = ink.pts.map(function (p) { return [Math.round(p.x * 1e4) / 1e4, Math.round(p.y * 1e4) / 1e4]; });
+    var scrPts = ink.pts.map(function (p) { return toScreen(p); });
+    pushHistory();
+    removeWithDependents(ink.id); rebuildMap();
+    var made = { created: null, msg: '' };
+    try { made = createShapeFromWorldRec(rec, rawW); } catch (_) { made = { created: null, msg: '' }; }
+    if (!made.created) { hist.pop(); addItem({ kind: 'ink', pts: ink.pts, color: INK, lw: 2.4 }); rebuildMap(); afterChange(); return; }
+    selection = made.created.id; multiSel = []; fx = null;
+    startFx(made.created, scrPts);
+    afterChange(); updateDelBtn();
+    toast(made.msg + '（由笔迹规整）', 2200, '撤销', undo);
   }
   function finishStroke(pts) {
     if (!pts || pts.length < 3) { schedule(); return; }
@@ -2822,6 +3059,7 @@
     multiSel = clean.slice(0, -1);
     closeStylePop();
     updateDelBtn();
+    updateHint();
     schedule();
   }
   function selectOnTap(id, shift) {
@@ -2839,24 +3077,198 @@
     for (var k in traced) if (!getItem(k)) { delete traced[k]; delete traces[k]; }
     for (var a in pointAnims) if (!getItem(a)) delete pointAnims[a];
   }
+  function rectPtIn(p, r) { return p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1; }
+  /* Liang-Barsky: does segment ab intersect rect r? */
+  function segRectHit(a, b, r) {
+    var dx = b.x - a.x, dy = b.y - a.y, t0 = 0, t1 = 1;
+    var pp = [-dx, dx, -dy, dy], qq = [a.x - r.x0, r.x1 - a.x, a.y - r.y0, r.y1 - a.y];
+    for (var i = 0; i < 4; i++) {
+      if (Math.abs(pp[i]) < 1e-12) { if (qq[i] < 0) return false; }
+      else {
+        var t = qq[i] / pp[i];
+        if (pp[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+      }
+    }
+    return t0 <= t1;
+  }
+  function pointInPolyScreen(s, poly) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+      if (((yi > s.y) !== (yj > s.y)) && (s.x < (xj - xi) * (s.y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function ringSamples(it, n) {
+    var out = [], i;
+    if (it.kind === 'circle') {
+      var cg = circleGeom(it); if (!cg) return null;
+      var cs = toScreen(cg.c), R = cg.r * view.scale;
+      for (i = 0; i < n; i++) { var an = i / n * Math.PI * 2; out.push({ x: cs.x + Math.cos(an) * R, y: cs.y + Math.sin(an) * R }); }
+      return out;
+    }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it); if (!eg) return null;
+      for (i = 0; i < n; i++) out.push(toScreen(ellipsePoint(eg, i / n * Math.PI * 2)));
+      return out;
+    }
+    return null;
+  }
+  function insideShape(s, it) {
+    if (!it) return false;
+    if (it.kind === 'polygon') {
+      var sp = [];
+      for (var i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (!p) return false; sp.push(toScreen(p)); }
+      return sp.length >= 3 && pointInPolyScreen(s, sp);
+    }
+    if (it.kind === 'circle') {
+      var cg = circleGeom(it); if (!cg) return false;
+      var cs = toScreen(cg.c);
+      return Math.hypot(s.x - cs.x, s.y - cs.y) <= cg.r * view.scale - 2;
+    }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it); if (!eg) return false;
+      var ec = toScreen(eg.c), dx = (s.x - ec.x) / view.scale, dy = -(s.y - ec.y) / view.scale;
+      var u = dx * eg.ux + dy * eg.uy, v = -dx * eg.uy + dy * eg.ux;
+      return (u * u) / (eg.a * eg.a) + (v * v) / (eg.b * eg.b) < 0.97;
+    }
+    return false;
+  }
+  function pickInterior(s) {
+    for (var i = scene.items.length - 1; i >= 0; i--) {
+      var it = scene.items[i];
+      if (OBJ_DRAG_KINDS.indexOf(it.kind) < 0) continue;
+      if (insideShape(s, it)) return it;
+    }
+    return null;
+  }
+  function cornerInClosedShape(c, it) {
+    if (it.kind === 'polygon') {
+      var sp = [];
+      for (var i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (!p) return false; sp.push(toScreen(p)); }
+      return sp.length >= 3 && pointInPolyScreen(c, sp);
+    }
+    if (it.kind === 'circle') { var cg = circleGeom(it); if (!cg) return false; var cs = toScreen(cg.c); return Math.hypot(c.x - cs.x, c.y - cs.y) < cg.r * view.scale; }
+    if (it.kind === 'ellipse') {
+      var eg = ellipseGeom(it); if (!eg) return false;
+      var ec = toScreen(eg.c), dx = (c.x - ec.x) / view.scale, dy = -(c.y - ec.y) / view.scale;
+      var u = dx * eg.ux + dy * eg.uy, v = -dx * eg.uy + dy * eg.ux;
+      return (u * u) / (eg.a * eg.a) + (v * v) / (eg.b * eg.b) < 1;
+    }
+    return false;
+  }
+  /* marquee hit = geometry intersects the box (not "anchor point inside box") */
+  function boxHitItem(it, r) {
+    var i, a, b, sp, cs = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
+    if (it.kind === 'point') { if (!isFinite(it.x) || !isFinite(it.y)) return false; return rectPtIn(toScreen(it), r); }
+    if (it.kind === 'text') { var tb = textBox(it); return tb.x <= r.x1 && tb.x + tb.w >= r.x0 && tb.y <= r.y1 && tb.y + tb.h >= r.y0; }
+    if (it.kind === 'segment') { a = ptOf(it.p1); b = ptOf(it.p2); return !!(a && b && segRectHit(toScreen(a), toScreen(b), r)); }
+    if (it.kind === 'line') {
+      var g = lineGeom(it); if (!g) return false;
+      var cl = clipLineScreen(g); if (!cl) return false;
+      return segRectHit({ x: cl[0], y: cl[1] }, { x: cl[2], y: cl[3] }, r);
+    }
+    if (it.kind === 'circle' || it.kind === 'ellipse') {
+      var sm = ringSamples(it, 40); if (!sm) return false;
+      for (i = 0; i < sm.length; i++) if (rectPtIn(sm[i], r)) return true;
+      for (i = 0; i < 4; i++) if (cornerInClosedShape(cs[i], it)) return true;
+      return false;
+    }
+    if (it.kind === 'polygon') {
+      sp = [];
+      for (i = 0; i < it.pts.length; i++) { var p = ptOf(it.pts[i]); if (!p) return false; sp.push(toScreen(p)); }
+      for (i = 0; i < sp.length; i++) { if (rectPtIn(sp[i], r)) return true; if (segRectHit(sp[i], sp[(i + 1) % sp.length], r)) return true; }
+      for (i = 0; i < 4; i++) if (cornerInClosedShape(cs[i], it)) return true;
+      return false;
+    }
+    if (it.kind === 'conic') {
+      var brs = conicBranches(it); if (!brs) return false;
+      for (var bi = 0; bi < brs.length; bi++) for (i = 0; i < brs[bi].length; i++) if (rectPtIn(toScreen(brs[bi][i]), r)) return true;
+      return false;
+    }
+    if (it.kind === 'locus' || it.kind === 'ink') {
+      var pts = it.pts || [];
+      for (i = 0; i < pts.length; i++) if (rectPtIn(toScreen(pts[i]), r)) return true;
+      return false;
+    }
+    if (it.kind === 'angle') {
+      var A = ptOf(it.a), B = ptOf(it.b), C = ptOf(it.c);
+      return !!(A && B && C && (rectPtIn(toScreen(A), r) || rectPtIn(toScreen(B), r) || rectPtIn(toScreen(C), r)));
+    }
+    return false;
+  }
+  /* group drag: union of free roots of all selected objects; locked points stay put */
+  function startGroupDrag(ids, e, s) {
+    var seen = {}, roots = [];
+    (ids || []).forEach(function (id) {
+      collectFreeRoots([id]).forEach(function (r) { if (r.lock || seen[r.id]) return; seen[r.id] = 1; roots.push({ it: r, x: r.x, y: r.y }); });
+    });
+    if (!roots.length) return false;
+    objDrag = { ids: (ids || []).slice(), pointerId: e.pointerId, x0: s.x, y0: s.y, shiftKey: !!e.shiftKey, roots: roots, moved: false, pushed: false };
+    return true;
+  }
   function applyBoxSelect(bs) {
     var x0 = Math.min(bs.x0, bs.x1), x1 = Math.max(bs.x0, bs.x1), y0 = Math.min(bs.y0, bs.y1), y1 = Math.max(bs.y0, bs.y1);
+    var rect = { x0: x0, y0: y0, x1: x1, y1: y1 };
     var picked = bs.additive ? selectedIds() : [];
     for (var i = 0; i < scene.items.length; i++) {
       var it = scene.items[i];
       if (it.kind === 'xform') continue;
-      var inside = false;
-      if (it.kind === 'point') {
-        if (isFinite(it.x) && isFinite(it.y)) { var sp = toScreen(it); inside = sp.x >= x0 && sp.x <= x1 && sp.y >= y0 && sp.y <= y1; }
-      } else {
-        var an = selectionAnchorScreen(it);
-        if (an) inside = an.x >= x0 && an.x <= x1 && an.y >= y0 && an.y <= y1;
-      }
-      if (inside && picked.indexOf(it.id) < 0) picked.push(it.id);
+      if (boxHitItem(it, rect) && picked.indexOf(it.id) < 0) picked.push(it.id);
     }
     if (!picked.length) { if (!bs.additive) setSelectionIds([]); return; }
     setSelectionIds(picked);
-    if (picked.length > 1) toast('已选 ' + picked.length + ' 个对象（可改色、统一样式或删除）', 1600);
+    if (picked.length > 1) toast('已选 ' + picked.length + ' 个对象（拖动任一选中对象整体移动 / 改色 / 删除）', 1800);
+  }
+  function clearHoldTimer() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } }
+  function setBoxMode(on) {
+    boxMode = !!on;
+    try { localStorage.setItem(BOX_KEY, boxMode ? '1' : '0'); } catch (_) {}
+    var b = $('#boxModeBtn'); if (b) b.classList.toggle('on', boxMode);
+    boxSel = null; clearHoldTimer();
+    updateHint(); schedule();
+  }
+  function syncRecogBtn() {
+    var b = $('#recogBtn'); if (!b) return;
+    b.textContent = '手绘规整：' + RECOG_NAMES[recogLevel];
+  }
+  function setRecogLevel(l) {
+    if (!RECOG_TOL[l]) return false;
+    recogLevel = l;
+    try { localStorage.setItem(RECOG_KEY, l); } catch (_) {}
+    syncRecogBtn();
+    return true;
+  }
+  function cycleRecogLevel() {
+    var order = ['standard', 'loose', 'strict'];
+    var i = order.indexOf(recogLevel);
+    setRecogLevel(order[(i + 1) % order.length]);
+    toast('手绘规整：' + RECOG_NAMES[recogLevel] + (recogLevel === 'loose' ? '（弧边三角形更容易判为三角形）' : recogLevel === 'strict' ? '（更贴合笔迹，少规整）' : '（默认）'), 1900);
+  }
+  function selectAllItems() {
+    var ids = [];
+    for (var i = 0; i < scene.items.length; i++) {
+      var it = scene.items[i];
+      if (it.kind === 'xform') continue;
+      if (it.kind === 'point' && (!isFinite(it.x) || !isFinite(it.y))) continue;
+      ids.push(it.id);
+    }
+    if (!ids.length) { toast('画布上还没有可选对象', 1200); return; }
+    setSelectionIds(ids);
+    toast('已全选 ' + ids.length + ' 个对象（拖动任一选中对象整体移动）', 1600);
+  }
+  function nudgeSelection(key, px) {
+    var ids = selectedIds(); if (!ids.length) return;
+    var seen = {}, roots = [];
+    ids.forEach(function (id) { collectFreeRoots([id]).forEach(function (r) { if (r.lock || seen[r.id]) return; seen[r.id] = 1; roots.push(r); }); });
+    if (!roots.length) { toast('选中对象没有可移动的自由点', 1300); return; }
+    pushHistory();
+    var d = (px || 1) / view.scale;
+    var dx = key === 'arrowleft' ? -d : key === 'arrowright' ? d : 0;
+    var dy = key === 'arrowup' ? d : key === 'arrowdown' ? -d : 0;
+    roots.forEach(function (r) { r.x += dx; r.y += dy; });
+    computeAll(); refreshLoci(); persist(); schedule();
   }
 
   /* ============================== mutations / UI sync ============================== */
@@ -3058,7 +3470,7 @@
     return null;
   }
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null;
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null; clearHoldTimer();
     if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
@@ -3077,7 +3489,11 @@
   function updateHint() {
     if (mode3d) return;
     var h = HINTS[tool] || '';
-    if (tool === 'conic' && pending.objs.length) h = '已选焦点 · 再点一条直线或线段作为准线';
+    if (tool === 'move') {
+      var selN = selectedIds().length;
+      h = boxMode ? '框选模式：拖空白画框，碰到即选中 · 再按 B 或 Esc 退出（双指仍可缩放平移）' : (HINTS.move + ' · 点图形内部可选中');
+      if (selN > 1) h += ' · 已选 ' + selN + ' 项，拖任一选中对象整体移动';
+    } else if (tool === 'conic' && pending.objs.length) h = '已选焦点 · 再点一条直线或线段作为准线';
     else if (tool === 'locus' && pending.points.length) h = '已选轨迹点 · 再点驱动它的可滑动点';
     else if (tool === 'xform') {
       var xfNow = pending.xf ? getItem(pending.xf) : null;
@@ -3097,6 +3513,7 @@
       var p = hitPoint(s, 20);
       if (p) { selectOnTap(p.id, shift); return; }
       var o = hitShape(s, 16);
+      if (!o) o = pickInterior(s);
       if (o) { selectOnTap(o.id, shift); return; }
       if (!shift) setSelectionIds([]);
       return;
@@ -3111,7 +3528,7 @@
         toast('已创建交点（可随图形拖动）', 1300);
         return;
       }
-      var obj = hitObject(s, 12);
+      var obj = hitObject(s, 12, true);
       if (obj) {
         pushHistory();
         addItem({ kind: 'point', dep: 'glider', on: obj.id, t: paramOnObject(obj, w), color: ACCENT });
@@ -5072,6 +5489,14 @@
     toast('▶ 动点开始沿路径运动（再点「停止动画」暂停）', 1500);
   }
 
+  /* pointerdown helper: edge hit (draggable kinds) wins; otherwise interior of a closed shape */
+  function orientedShapeHit(edgeHit, p, s, shift) {
+    if (p) return null;
+    if (edgeHit) return OBJ_DRAG_KINDS.indexOf(edgeHit.kind) >= 0 ? edgeHit : null;
+    /* interior drag only for already-selected shapes (or Shift+click to add to selection); plain unselected interior drag pans the canvas (tap still selects) */
+    var inner = pickInterior(s);
+    return inner && (isSelected(inner.id) || shift) ? inner : null;
+  }
   /* ============================== pointer input ============================== */
   function evPos(e) {
     var r = cv.getBoundingClientRect();
@@ -5125,7 +5550,7 @@
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
     if (pointers.size === 2) {
-      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null; drawCreate = null; boxSel = null;
+      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null; drawCreate = null; boxSel = null; clearHoldTimer();
       var arr = Array.from(pointers.values());
       beginGesture(arr[0], arr[1]);
       schedule();
@@ -5139,27 +5564,40 @@
     }
     if (tool === 'pen') { startStroke(e, s); return; }
     if (tool === 'move') {
-      var p = hitPoint(s, e.pointerType === 'touch' ? 24 : 18);
+      var isTouch = e.pointerType === 'touch';
+      var p = hitPoint(s, isTouch ? 26 : 18);
       if (p && (!p.dep || p.dep === 'glider' || p.dep === 'curve')) {
-        drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false, shiftKey: !!e.shiftKey };
-        return;
+        if (!p.lock) { drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false, shiftKey: !!e.shiftKey }; return; }
       }
       var tHit = hitText(s);
       if (tHit) { textDrag = { id: tHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, wx0: tHit.x, wy0: tHit.y, moved: false, pushed: false, shiftKey: !!e.shiftKey }; return; }
-      var shapeHit = !p ? hitShape(s, 16) : null;
-      if (shapeHit && OBJ_DRAG_KINDS.indexOf(shapeHit.kind) >= 0) {
-        var roots = collectFreeRoots([shapeHit.id]);
-        if (roots.length) {
-          if (!e.shiftKey) { selection = shapeHit.id; multiSel = []; updateDelBtn(); }
-          objDrag = { id: shapeHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, shiftKey: !!e.shiftKey,
-            roots: roots.map(function (r) { return { it: r, x: r.x, y: r.y }; }), moved: false, pushed: false };
-          schedule();
+      var edgeHit = p ? null : hitShape(s, isTouch ? 26 : 14);
+      var shapeHit = orientedShapeHit(edgeHit, p, s, !!e.shiftKey);
+      if (shapeHit) {
+        var hitId = shapeHit.id, wasSel = isSelected(hitId), multiNow = selectedIds().length, addedAtDown = false;
+        if (!e.shiftKey && !wasSel) { selection = hitId; multiSel = []; updateDelBtn(); }
+        else if (e.shiftKey && !wasSel) { selectOnTap(hitId, true); addedAtDown = true; }
+        var gids = selectedIds().slice();
+        if (gids.indexOf(hitId) < 0) gids = [hitId];
+        if (startGroupDrag(gids, e, s)) {
+          objDrag.tapId = hitId; objDrag.addedAtDown = addedAtDown; objDrag.multiNow = multiNow; objDrag.wasSel = wasSel;
+          updateHint(); schedule();
           return;
         }
       }
       if (p) { selectOnTap(p.id, e.shiftKey); return; }
-      if (e.shiftKey) { boxSel = { pointerId: e.pointerId, x0: s.x, y0: s.y, x1: s.x, y1: s.y, active: false, additive: true }; return; }
+      if (e.shiftKey || boxMode) { boxSel = { pointerId: e.pointerId, x0: s.x, y0: s.y, x1: s.x, y1: s.y, active: false, additive: !!e.shiftKey }; return; }
       tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false, shiftKey: !!e.shiftKey };
+      if (e.pointerType === 'touch') {
+        clearHoldTimer();
+        holdTimer = setTimeout(function () {
+          holdTimer = 0;
+          if (tap && tap.pointerId === e.pointerId && pointers.size === 1 && !tap.moved) {
+            boxSel = { pointerId: e.pointerId, x0: s.x, y0: s.y, x1: s.x, y1: s.y, active: false, additive: true };
+            tap = null; updateHint(); schedule();
+          }
+        }, 350);
+      }
       return;
     }
     if (DRAG_CREATE_TOOLS.indexOf(tool) >= 0 && !pending.points.length) {
@@ -5266,7 +5704,7 @@
       return;
     }
     if (tap) {
-      if (Math.hypot(s.x - tap.sx, s.y - tap.sy) > 7) tap.moved = true;
+      if (Math.hypot(s.x - tap.sx, s.y - tap.sy) > 7) { tap.moved = true; clearHoldTimer(); }
       if (tap.moved && tool === 'move') {
         if (!pan) pan = { x0: tap.sx, y0: tap.sy, cx0: view.cx, cy0: view.cy, pointerId: e.pointerId };
         view.cx = pan.cx0 - (s.x - pan.x0) / view.scale;
@@ -5279,6 +5717,7 @@
 
   function endPointer(e) {
     var wasCancel = e.type === 'pointercancel';
+    clearHoldTimer();
     if (mode3d) {
       if (threeDrag && threeDrag.id === e.pointerId) threeDrag = null;
       pointers.delete(e.pointerId);
@@ -5319,8 +5758,10 @@
     }
     if (objDrag && objDrag.pointerId === e.pointerId) {
       var od = objDrag; objDrag = null;
-      if (od.moved) { refreshLoci(); persist(); }
-      else { selectOnTap(od.id, od.shiftKey); }
+      if (od.moved) { refreshLoci(); persist(); updateHint(); }
+      else if (od.shiftKey) { if (!od.addedAtDown) selectOnTap(od.tapId, true); }
+      else if (od.multiNow > 1 && od.wasSel) setSelectionIds([od.tapId]);
+      else setSelectionIds([od.tapId]);
       schedule(); return;
     }
     if (pan && pan.pointerId === e.pointerId) { pan = null; persist(); return; }
@@ -5496,6 +5937,16 @@
         schedule();
       });
     }
+    var bmb = $('#boxModeBtn');
+    if (bmb) {
+      bmb.classList.toggle('on', boxMode);
+      bmb.addEventListener('click', function () {
+        setBoxMode(!boxMode);
+        toast(boxMode ? '框选模式已开启：拖空白画框（B 或 Esc 退出）' : '框选模式已关闭', 1500);
+      });
+    }
+    var rcb = $('#recogBtn');
+    if (rcb) { syncRecogBtn(); rcb.addEventListener('click', cycleRecogLevel); }
     var eBtn = $('#exportBtn');
     if (eBtn) eBtn.addEventListener('click', exportPng);
     var lBtn = $('#labelBtn');
@@ -5696,11 +6147,25 @@
       if (tlEl && !tlEl.hidden) { if (key === 'escape') { e.preventDefault(); closeTplLib(); } return; }
       if (key === 'escape' && toolMenuOpen) { e.preventDefault(); closeToolMenu(); return; }
       if (key === 'escape' && sceneMenuOpen) { e.preventDefault(); closeSceneMenu(); return; }
+      if (!mode3d && !e.ctrlKey && !e.metaKey && !e.altKey && key === 'b') {
+        e.preventDefault(); setBoxMode(!boxMode);
+        toast(boxMode ? '框选模式已开启：拖空白画框（B 或 Esc 退出）' : '框选模式已关闭', 1500);
+        return;
+      }
+      if (!mode3d && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'a' && tool === 'move') { e.preventDefault(); selectAllItems(); return; }
+      if (!mode3d && tool === 'move' && selectedIds().length && !e.ctrlKey && !e.metaKey && !e.altKey && (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown')) {
+        e.preventDefault(); nudgeSelection(key, e.shiftKey ? 10 : 1); return;
+      }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !mode3d && KEY_TOOLS[key]) { e.preventDefault(); setTool(KEY_TOOLS[key]); return; }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; multiSel = []; boxSel = null; closeStylePop(); updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
+      else if (e.key === 'Escape') {
+        if (mode3d) { exit3D(); return; }
+        clearHoldTimer();
+        if (boxMode) { setBoxMode(false); toast('已退出框选模式', 1100); return; }
+        closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; multiSel = []; boxSel = null; closeStylePop(); updateXformBar(); updateHint(); updateDelBtn(); schedule();
+      }
     });
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
@@ -5925,6 +6390,10 @@
         pointAnims: Object.keys(pointAnims),
         itemsDump: null,
         tool: tool,
+        recog: recogLevel,
+        boxMode: boxMode,
+        hand: scene.items.filter(function (i) { return !!i.hand; }).length,
+        locks: scene.items.filter(function (i) { return !!i.lock; }).length,
         measures: showMeasures,
         labels: showLabels,
         projector: projectorMode,
@@ -5984,6 +6453,10 @@
     redo: redo,
     clear: clearAll,
     recognize: recognize,
+    recognizeWorld: recognizeWorld,
+    setRecogLevel: setRecogLevel,
+    setBoxMode: setBoxMode,
+    regularizeInk: regularizeInk,
     openPanel: function () { openPanel(true); },
     closePanel: function () { openPanel(false); },
     setView: function (cx, cy, scale) { view.cx = cx; view.cy = cy; if (scale) view.scale = scale; schedule(); },
