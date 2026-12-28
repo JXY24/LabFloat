@@ -102,6 +102,16 @@
   var psCollapsed = false;
   try { psCollapsed = localStorage.getItem(PS_COLLAPSE_KEY) === '1'; } catch (_) {}
   var objDrag = null;
+  var vints = null;               /* OPT_B12_DONE */
+  var drawCreate = null;
+  var boxSel = null;
+  var multiSel = [];              /* OPT_B3_DONE */
+  var traced = {}, traces = {}, pointAnims = {};
+  var pointAnimRaf = 0, pointAnimLast = 0;
+  var styleOpen = false;               /* OPT_ANALYSIS_DONE */
+  var analysis = null;
+  var lastPaletteSig = '';
+  var DRAG_CREATE_TOOLS = ['segment', 'line', 'circle', 'ellipse', 'rect'];
   var AUTO_STICKY_TOOLS = ['move', 'point', 'pen', 'eraser', 'text', 'mark', 'midpoint', 'xform'];
   var OBJ_DRAG_KINDS = ['segment', 'line', 'circle', 'ellipse', 'polygon', 'angle', 'conic'];
 
@@ -119,7 +129,7 @@
   var clearArmedUntil = 0, clearTimer = 0;
   var toolMenuOpen = false;
   var toastActFn = null;
-  var KEY_TOOLS = { v: 'move', p: 'pen', e: 'eraser', t: 'point', s: 'segment', l: 'line', c: 'circle', g: 'polygon', a: 'angle', k: 'mark', n: 'text' };
+  var KEY_TOOLS = { v: 'move', p: 'pen', e: 'eraser', t: 'point', s: 'segment', l: 'line', c: 'circle', g: 'polygon', a: 'angle', k: 'mark', n: 'text', r: 'rect', o: 'ellipse' };
   var TOOL_MENU = [
     { tool: 'midpoint', name: '中点', desc: '点一条线段，或依次点两个点' },
     { tool: 'intersect', name: '交点', desc: '依次点两个对象（线 / 线段 / 圆 / 椭圆）' },
@@ -130,7 +140,9 @@
     { tool: 'locus', name: '轨迹', desc: '动点随驱动点滑动留下的轨迹' },
     { tool: 'angle', name: '角度测量', desc: '依次点边点、顶点、边点；90° 自动画直角标记' },
     { tool: 'mark', name: '关系标记', desc: '等长短横 / 平行箭头（点线段或直线循环 1→2→取消）' },
-    { tool: 'text', name: '文字批注', desc: '点画布放置文字，Enter 确定；可拖动、改色、删除' }
+    { tool: 'text', name: '文字批注', desc: '点画布放置文字，Enter 确定；可拖动、改色、删除' },
+    { tool: 'rect', name: '矩形', desc: '按住拖拽画矩形；Shift 为正方形' },
+    { tool: 'ellipse', name: '椭圆', desc: '按住拖出范围生成椭圆（中心 + 长轴 / 短轴）' }
   ];
   var hist = [], future = [];
   var fx = null;
@@ -769,6 +781,7 @@
   }
   function computeAll() {
     rebuildMap();
+    vints = null;
     for (var i = 0; i < scene.items.length; i++) {
       var it = scene.items[i];
       if (it.kind === 'point' && it.dep) computeDerived(it);
@@ -819,6 +832,98 @@
       }
     }
     computeAll();
+  }
+
+  /* ============================== smart snap & virtual intersections ============================== */
+  function pointOnShape(it, p) {
+    if (!it) return false;
+    if (it.kind === 'segment') {
+      var a = ptOf(it.p1), b = ptOf(it.p2);
+      if (!a || !b) return false;
+      var dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+      if (L2 < 1e-9) return false;
+      var t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2;
+      return t >= -0.02 && t <= 1.02;
+    }
+    if (it.kind === 'line') return true;
+    if (it.kind === 'circle') {
+      var c = circleGeom(it);
+      return c ? Math.abs(Math.hypot(p.x - c.c.x, p.y - c.c.y) - c.r) < 1e-3 : false;
+    }
+    return true;
+  }
+  function buildVints() {
+    var shapes = [];
+    for (var i = 0; i < scene.items.length; i++) {
+      var it = scene.items[i];
+      if (it.kind === 'line' || it.kind === 'segment' || it.kind === 'circle') shapes.push(it);
+    }
+    var out = [];
+    if (shapes.length < 2 || shapes.length > 26) return out;
+    for (var a = 0; a < shapes.length && out.length < 80; a++) {
+      for (var b = a + 1; b < shapes.length && out.length < 80; b++) {
+        var A = shapes[a], B = shapes[b];
+        var pts = intersectObjects(A, B);
+        for (var k = 0; k < pts.length; k++) {
+          var p = pts[k];
+          if (!isFinite(p.x) || !isFinite(p.y)) continue;
+          if (!pointOnShape(A, p) || !pointOnShape(B, p)) continue;
+          var dup = false;
+          for (var m = 0; m < scene.items.length; m++) {
+            var it2 = scene.items[m];
+            if (it2.kind === 'point' && isFinite(it2.x) && Math.hypot(it2.x - p.x, it2.y - p.y) < 0.03) { dup = true; break; }
+          }
+          if (dup) continue;
+          for (var q = 0; q < out.length; q++) if (Math.hypot(out[q].x - p.x, out[q].y - p.y) < 0.03) { dup = true; break; }
+          if (dup) continue;
+          out.push({ x: p.x, y: p.y, a: A.id, b: B.id, idx: k });
+        }
+      }
+    }
+    return out;
+  }
+  function getVints() { if (!vints) vints = buildVints(); return vints; }
+  function hitVirtual(s, r) {
+    var list = getVints(), best = null, bd = r;
+    for (var i = 0; i < list.length; i++) {
+      var sp = toScreen(list[i]);
+      var d = Math.hypot(sp.x - s.x, sp.y - s.y);
+      if (d <= bd) { bd = d; best = list[i]; }
+    }
+    return best;
+  }
+  function acquirePointAt(s, w) {
+    var near = hitPoint(s, 24);
+    if (near) return near.id;
+    var vi = hitVirtual(s, 16);
+    if (vi) {
+      var ip = addItem({ kind: 'point', dep: 'inter', a: vi.a, b: vi.b, idx: vi.idx, color: ACCENT });
+      computeAll();
+      return ip.id;
+    }
+    var obj = hitObject(s, 13);
+    if (obj) {
+      var gp = addItem({ kind: 'point', dep: 'glider', on: obj.id, t: paramOnObject(obj, w), color: ACCENT });
+      computeAll();
+      return gp.id;
+    }
+    var cf = hitCurve(s, 11);
+    if (cf) {
+      var cp = addItem({ kind: 'point', dep: 'curve', fn: cf.fn.id, x: cf.x, y: cf.y, color: ACCENT });
+      computeAll();
+      return cp.id;
+    }
+    return addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT }).id;
+  }
+  function drawVints() {
+    var list = getVints();
+    for (var i = 0; i < list.length; i++) {
+      var sp = toScreen(list[i]);
+      if (sp.x < -8 || sp.x > W + 8 || sp.y < -8 || sp.y > H + 8) continue;
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(47, 107, 255, 0.72)'; ctx.stroke();
+    }
   }
 
   /* ============================== hit testing ============================== */
@@ -1022,10 +1127,11 @@
     if (data.view && isFinite(data.view.cx) && isFinite(data.view.cy) && isFinite(data.view.scale)) {
       view.cx = data.view.cx; view.cy = data.view.cy; view.scale = clamp(data.view.scale, 14, 360);
     }
-    selection = null; pending.points = []; pending.objs = []; fx = null; objDrag = null;
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; objDrag = null; reflectCleanup();
     stopParamAnims(true);
     computeAll();
     renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip(); updateEmpty(); updateDelBtn(); updateHistBtns();
+    if (analysis) refreshAnalysis(true);
     schedule();
   }
   function undo() {
@@ -1069,11 +1175,12 @@
   function applyBlankScene() {
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.nextId = 1; scene.map = new Map();
     view.cx = 0; view.cy = 0; view.scale = 64;
-    selection = null; pending.points = []; pending.objs = []; pending.xf = null;
-    fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null;
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; pending.xf = null;
+    fx = null; stroke = null; drag = null; pan = null; tap = null; textDrag = null; eraserStroke = null; reflectCleanup();
     hist = []; future = [];
     if (textEdit) cancelTextEditor();
     stopParamAnims(true);
+    closeAnalysis();
     renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip();
     updateEmpty(); updateDelBtn(); updateHistBtns();
     schedule();
@@ -1499,12 +1606,12 @@
     ctx.closePath(); return true;
   }
   function pointLabelMap() {
-    var map = {}, idx = 0;
+    var map = {}, idx = 0;                /* OPT_B4_DONE */
     for (var i = 0; i < scene.items.length; i++) {
       var it = scene.items[i];
       if (it.kind !== 'point' || !isFinite(it.x) || !isFinite(it.y)) continue;
       if (!curvePointVisible(it)) continue;
-      map[it.id] = idx < 26 ? String.fromCharCode(65 + idx) : ('P' + (idx + 1));
+      map[it.id] = it.label ? String(it.label) : (idx < 26 ? String.fromCharCode(65 + idx) : ('P' + (idx + 1)));
       idx++;
     }
     return map;
@@ -1590,6 +1697,10 @@
       }
     }
   }
+  function dashFor(item) {
+    if (item && item.dash) ctx.setLineDash([lw(8), lw(6)]);
+    else ctx.setLineDash([]);
+  }
   function drawItems() {
     var i, it;
     var labelMap = showLabels ? pointLabelMap() : null;
@@ -1597,7 +1708,7 @@
       it = scene.items[i];
       if (it.kind === 'point' || it.kind === 'ink') continue;
       if (fx && fx.id === it.id) continue;
-      var sel = selection === it.id;
+      var sel = isSelected(it.id);
       var color = it.color || ACCENT;
       if (it.kind === 'text') { drawTextItem(it, sel); continue; }
       if (it.kind === 'angle') { drawAngleItem(it, sel); continue; }
@@ -1609,7 +1720,7 @@
         for (var lk = 1; lk < it.pts.length; lk++) { var lsp = toScreen(it.pts[lk]); ctx.lineTo(lsp.x, lsp.y); }
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         if (sel) { ctx.strokeStyle = rgba(color, 0.2); ctx.lineWidth = 10; ctx.stroke(); }
-        ctx.strokeStyle = rgba(color, 0.86); ctx.lineWidth = sel ? 3.2 : 2.4; ctx.stroke();
+        ctx.strokeStyle = rgba(color, 0.86); ctx.lineWidth = it.lw ? lw(it.lw) : (sel ? 3.2 : 2.4); ctx.stroke();
         continue;
       }
       if (it.kind === 'conic') {
@@ -1623,40 +1734,52 @@
           for (var ck = 1; ck < cbr.length; ck++) { var csp = toScreen(cbr[ck]); ctx.lineTo(csp.x, csp.y); }
           ctx.lineJoin = 'round'; ctx.lineCap = 'round';
           if (sel) { ctx.strokeStyle = rgba(color, 0.2); ctx.lineWidth = 10; ctx.stroke(); }
-          ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.stroke();
+          dashFor(it);
+          ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(2.8); ctx.stroke();
+          ctx.setLineDash([]);
         }
         continue;
       }
       if (it.kind === 'circle') {
         var cg = circleGeom(it); if (!cg) continue;
         traceCircle(cg);
-        ctx.fillStyle = rgba(color, 0.035); ctx.fill();
+        if (it.fill !== 0) { ctx.fillStyle = rgba(color, it.fill === 1 ? 0.14 : 0.035); ctx.fill(); }
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
-        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+        dashFor(it);
+        ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(3); ctx.stroke();
+        ctx.setLineDash([]);
       } else if (it.kind === 'ellipse') {
         var eg = ellipseGeom(it); if (!eg) continue;
         traceEllipse(eg);
-        ctx.fillStyle = rgba(color, 0.035); ctx.fill();
+        if (it.fill !== 0) { ctx.fillStyle = rgba(color, it.fill === 1 ? 0.14 : 0.035); ctx.fill(); }
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
-        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
+        dashFor(it);
+        ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(3); ctx.stroke();
+        ctx.setLineDash([]);
       } else if (it.kind === 'segment') {
         var a = ptOf(it.p1), b = ptOf(it.p2); if (!a || !b) continue;
         traceSeg(a, b);
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); }
-        ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.stroke();
+        dashFor(it);
+        ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(3); ctx.lineCap = 'round'; ctx.stroke();
+        ctx.setLineDash([]);
         var saM = toScreen(a), sbM = toScreen(b);
         drawRelMarks(it, saM.x, saM.y, sbM.x, sbM.y, color);
       } else if (it.kind === 'line') {
         var g = lineGeom(it); if (!g) continue;
         if (sel) { if (traceLine(g)) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.stroke(); } }
-        if (traceLine(g)) { ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.stroke(); }
+        dashFor(it);
+        if (traceLine(g)) { ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(2.8); ctx.stroke(); }
+        ctx.setLineDash([]);
         var clM = clipLineScreen(g);
         if (clM) drawRelMarks(it, clM[0], clM[1], clM[2], clM[3], color);
       } else if (it.kind === 'polygon') {
         if (!tracePoly(it.pts)) continue;
-        ctx.fillStyle = rgba(color, 0.075); ctx.fill();
+        if (it.fill !== 0) { ctx.fillStyle = rgba(color, it.fill === 1 ? 0.18 : 0.075); ctx.fill(); }
         if (sel) { ctx.strokeStyle = rgba(color, 0.22); ctx.lineWidth = 10; ctx.lineJoin = 'round'; ctx.stroke(); }
-        ctx.strokeStyle = color; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.stroke();
+        dashFor(it);
+        ctx.strokeStyle = color; ctx.lineWidth = it.lw ? lw(it.lw) : lw(2.8); ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
     for (i = 0; i < scene.items.length; i++) {
@@ -1667,8 +1790,10 @@
       ctx.beginPath();
       var s0 = toScreen(pts[0]); ctx.moveTo(s0.x, s0.y);
       for (var k = 1; k < pts.length; k++) { var sp = toScreen(pts[k]); ctx.lineTo(sp.x, sp.y); }
-      if (selection === it.id) { ctx.strokeStyle = rgba(ACCENT, 0.2); ctx.lineWidth = 9; ctx.stroke(); }
-      ctx.strokeStyle = it.color || INK; ctx.lineWidth = it.lw || 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+      if (isSelected(it.id)) { ctx.strokeStyle = rgba(ACCENT, 0.2); ctx.lineWidth = 9; ctx.stroke(); }
+      dashFor(it);
+      ctx.strokeStyle = it.color || INK; ctx.lineWidth = lw(it.lw || 2.4); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.setLineDash([]);
     }
     for (i = 0; i < scene.items.length; i++) {
       it = scene.items[i];
@@ -1676,11 +1801,12 @@
       if (!curvePointVisible(it)) continue;
       var sp2 = toScreen(it);
       var color2 = it.color || ACCENT;
-      if (selection === it.id) {
-        ctx.beginPath(); ctx.arc(sp2.x, sp2.y, lw(12), 0, Math.PI * 2);
+      var ps = it.psize || 1;
+      if (isSelected(it.id)) {
+        ctx.beginPath(); ctx.arc(sp2.x, sp2.y, lw(12) * Math.max(1, ps - 0.3), 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(47, 107, 255, 0.18)'; ctx.fill();
       }
-      ctx.beginPath(); ctx.arc(sp2.x, sp2.y, it.dep ? lw(4.8) : lw(5.4), 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(sp2.x, sp2.y, (it.dep ? lw(4.8) : lw(5.4)) * ps, 0, Math.PI * 2);
       if (it.dep) {
         ctx.fillStyle = color2; ctx.fill();
         ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
@@ -1780,7 +1906,7 @@
     for (var i = 0; i < scene.items.length; i++) {
       var it = scene.items[i];
       if (it.kind === 'ink' || it.kind === 'line') continue;
-      var sel = selection === it.id;
+      var sel = isSelected(it.id);
       if (!sel && (!showMeasures || it.kind === 'point')) continue;
       if (fx && fx.id === it.id) continue;
       if (!curvePointVisible(it)) continue;
@@ -1791,34 +1917,284 @@
       drawBadge(text, an.x, an.y, it.color || ACCENT, !!an.left);
     }
   }
+  function collectDriveCandidates(id, out, seen) {
+    if (!id || seen[id]) return;
+    seen[id] = true;
+    var it = getItem(id);
+    if (!it) return;
+    if (it.kind === 'point' && (it.dep === 'glider' || it.dep === 'curve')) { out.push(it.id); return; }
+    var refs = refsOf(it);
+    for (var i = 0; i < refs.length; i++) collectDriveCandidates(refs[i], out, seen);
+  }
+  function locusDriversFor(pointId) {
+    var p = getItem(pointId);
+    if (!p || p.kind !== 'point' || p.dep === 'glider' || p.dep === 'curve' || !p.dep) return [];
+    var out = [], seen = {};
+    var refs = refsOf(p);
+    for (var i = 0; i < refs.length; i++) collectDriveCandidates(refs[i], out, seen);
+    return out;
+  }
+  function createLocusAuto(pointId, driverId) {
+    pushHistory();
+    var loc = addItem({ kind: 'locus', point: pointId, driver: driverId, color: ACCENT, pts: [] });
+    selection = loc.id; multiSel = [];
+    finishTool(loc.id);
+    toast('已自动识别驱动点并生成轨迹：拖动驱动点即可查看路径', 1900);
+  }
+  function polygonAction(poly, mode) {
+    var ids = poly.pts.slice();
+    var n = ids.length; if (n < 3) return;
+    pushHistory();
+    if (mode === 'mid' || mode === 'median') {
+      var mids = [];
+      for (var i = 0; i < n; i++) mids.push(addItem({ kind: 'point', dep: 'mid', a: ids[i], b: ids[(i + 1) % n], color: ACCENT }));
+      computeAll();
+      if (mode === 'median') {
+        for (var j = 0; j < n; j++) addItem({ kind: 'segment', p1: ids[j], p2: mids[(j + 1) % n].id, color: ACCENT });
+      }
+      afterChange();
+      toast(mode === 'mid' ? '已生成 ' + n + ' 个边的中点' : '已生成 ' + n + ' 条中线（顶点 → 对边中点）', 1700);
+      return;
+    }
+    if (mode === 'angles' || mode === 'annotate') {
+      for (var k = 0; k < n; k++) addItem({ kind: 'angle', a: ids[(k + n - 1) % n], b: ids[k], c: ids[(k + 1) % n], color: ACCENT });
+      if (mode === 'annotate') {
+        showMeasures = true;
+        var mb = $('#measureBtn'); if (mb) mb.classList.add('on');
+        try { localStorage.setItem(MEASURE_KEY, '1'); } catch (_) {}
+      }
+      afterChange();
+      toast(mode === 'annotate' ? '已标注边长、面积与内角（数值随拖动实时更新）' : '已标注 ' + n + ' 个内角', 1800);
+    }
+  }
+  function contextActions(ids) {
+    var acts = [];
+    var items = ids.map(getItem).filter(Boolean);
+    if (!items.length) return acts;
+    function addP(label, title, run, on) { acts.push({ label: label, title: title || label, run: run, on: !!on }); }
+    var allPoints = items.every(function (it) { return it.kind === 'point'; });
+    if (allPoints) {
+      if (items.length === 2) {
+        var q1 = items[0].id, q2 = items[1].id;
+        addP('线段', '连接成线段', function () { pushHistory(); var sg = addItem({ kind: 'segment', p1: q1, p2: q2, color: ACCENT }); selection = sg.id; multiSel = []; afterChange(); });
+        addP('直线', '过两点作直线', function () { pushHistory(); var ln = addItem({ kind: 'line', def: { type: '2p', p1: q1, p2: q2 }, color: ACCENT }); selection = ln.id; multiSel = []; afterChange(); });
+        addP('中点', '取两点中点', function () { pushHistory(); var md = addItem({ kind: 'point', dep: 'mid', a: q1, b: q2, color: ACCENT }); computeAll(); selection = md.id; multiSel = []; afterChange(); });
+      } else if (items.length === 3) {
+        var a3 = items[0].id, b3 = items[1].id, c3 = items[2].id;
+        addP('角度', '标记三点形成的角（中间为顶点）', function () { pushHistory(); var an = addItem({ kind: 'angle', a: a3, b: b3, c: c3, color: ACCENT }); selection = an.id; multiSel = []; afterChange(); inAutoAngleToast(an); });
+      } else if (items.length === 1) {
+        var pt = items[0];
+        if (pt.dep && pt.dep !== 'glider' && pt.dep !== 'curve') {
+          var drv = locusDriversFor(pt.id);
+          if (drv.length) addP('轨迹', '自动用依赖树中的可滑动点生成轨迹', function () { createLocusAuto(pt.id, drv[0]); });
+        }
+        if (!pt.dep || pt.dep === 'glider' || pt.dep === 'curve') {
+          addP(traced[pt.id] ? '清除追踪' : '追踪', '拖动该点时留下运动痕迹', function () {
+            if (traced[pt.id]) { delete traced[pt.id]; delete traces[pt.id]; toast('已清除追踪痕迹', 1200); }
+            else { traced[pt.id] = true; traces[pt.id] = []; toast('已开启追踪：拖动该点留下痕迹', 1500); }
+            updatePalette(); schedule();
+          }, !!traced[pt.id]);
+        }
+        if (pt.dep === 'glider' || pt.dep === 'curve') {
+          addP(pointAnims[pt.id] ? '停止动画' : '动画', '让点沿所在路径匀速运动', function () { togglePointAnim(pt.id); }, !!pointAnims[pt.id]);
+        }
+      }
+      return acts;
+    }
+    if (items.length === 1) {
+      var it = items[0];
+      if (it.kind === 'segment') {
+        addP('中点', '取线段中点', function () { pushHistory(); var md = addItem({ kind: 'point', dep: 'mid', a: it.p1, b: it.p2, color: ACCENT }); computeAll(); selection = md.id; multiSel = []; afterChange(); });
+        addP('垂线', '已选线段，再点一个点作垂线', function () { setTool('perp'); pending.objs = [it.id]; updateHint(); schedule(); toast('已选线段 · 再点一个点作垂线', 1400); });
+        addP('平行线', '已选线段，再点一个点作平行线', function () { setTool('para'); pending.objs = [it.id]; updateHint(); schedule(); toast('已选线段 · 再点一个点作平行线', 1400); });
+        addP((it.marks && it.marks.tick) ? '取消等长' : '等长标记', '给线段添加 / 取消等长短横', function () {
+          pushHistory(); it.marks = it.marks || {}; var nx = ((it.marks.tick || 0) + 1) % 3;
+          if (nx) it.marks.tick = nx; else delete it.marks.tick;
+          afterChange();
+        }, !!(it.marks && it.marks.tick));
+      } else if (it.kind === 'line') {
+        addP('垂线', '已选直线，再点一个点作垂线', function () { setTool('perp'); pending.objs = [it.id]; updateHint(); schedule(); toast('已选直线 · 再点一个点作垂线', 1400); });
+        addP('平行线', '已选直线，再点一个点作平行线', function () { setTool('para'); pending.objs = [it.id]; updateHint(); schedule(); toast('已选直线 · 再点一个点作平行线', 1400); });
+        addP((it.marks && it.marks.arrow) ? '取消平行标记' : '平行标记', '添加 / 取消平行箭头', function () {
+          pushHistory(); it.marks = it.marks || {}; var nx = ((it.marks.arrow || 0) + 1) % 3;
+          if (nx) it.marks.arrow = nx; else delete it.marks.arrow;
+          afterChange();
+        }, !!(it.marks && it.marks.arrow));
+      } else if (it.kind === 'circle') {
+        addP('圆上点', '在圆上创建可拖动点', function () {
+          pushHistory(); var gp = addItem({ kind: 'point', dep: 'glider', on: it.id, t: -Math.PI / 2, color: ACCENT }); computeAll();
+          selection = gp.id; multiSel = []; afterChange(); toast('已创建圆上的点，可沿圆拖动', 1300);
+        });
+      } else if (it.kind === 'ellipse') {
+        addP('椭圆上点', '在椭圆上创建可拖动点', function () {
+          pushHistory(); var gp = addItem({ kind: 'point', dep: 'glider', on: it.id, t: Math.PI / 2, color: ACCENT }); computeAll();
+          selection = gp.id; multiSel = []; afterChange(); toast('已创建椭圆上的点，可沿椭圆拖动', 1300);
+        });
+      } else if (it.kind === 'polygon') {
+        addP('三边中点', '为每条边生成中点', function () { polygonAction(it, 'mid'); });
+        addP('三中线', '顶点与对边中点相连', function () { polygonAction(it, 'median'); });
+        addP('内角', '为每个内角创建角度标记', function () { polygonAction(it, 'angles'); });
+        addP('标注边角', '显示边长 / 面积并标出内角', function () { polygonAction(it, 'annotate'); });
+      }
+    }
+    return acts;
+  }
+  function inAutoAngleToast(an) {
+    var g = angleGeom(an);
+    toast(g ? '已标注角度 ' + (Math.round(g.ang * 1800 / Math.PI) / 10) + '°' : '已创建角度', 1600);
+  }
+  function paletteSig(ids) {
+    var parts = [];
+    for (var i = 0; i < ids.length; i++) {
+      var it = getItem(ids[i]); if (!it) continue;
+      var mk = it.marks ? ((it.marks.tick || 0) + '' + (it.marks.arrow || 0)) : '';
+      parts.push(it.id + ':' + it.kind + ':' + (it.dep || '') + ':' + (traced[it.id] ? 'T' : '') + ':' + (pointAnims[it.id] ? 'A' : '') + ':' + mk);
+    }
+    return parts.join('|');
+  }
+  function buildPaletteDOM(pal, ids) {
+    pal.textContent = '';
+    if (!ids.length) { pal.hidden = true; return; }
+    for (var ci = 0; ci < COLORS.length; ci++) {
+      (function (color) {
+        var dot = document.createElement('button');
+        dot.type = 'button'; dot.className = 'pdot'; dot.dataset.color = color;
+        dot.style.background = color; dot.title = '改为该颜色'; dot.setAttribute('aria-label', '改为颜色 ' + color);
+        dot.addEventListener('click', function () { setSelectedColor(color); });
+        pal.appendChild(dot);
+      })(COLORS[ci]);
+    }
+    var acts = contextActions(ids.filter(function (id) { return !!getItem(id); }));
+    if (acts.length) {
+      var sp1 = document.createElement('span'); sp1.className = 'pal-sep'; pal.appendChild(sp1);
+      acts.slice(0, 6).forEach(function (act) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'pact' + (act.on ? ' on' : ''); b.textContent = act.label; b.title = act.title || act.label;
+        b.addEventListener('click', function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); act.run(); });
+        pal.appendChild(b);
+      });
+    }
+    var sp2 = document.createElement('span'); sp2.className = 'pal-sep'; pal.appendChild(sp2);
+    var stBtn = document.createElement('button');
+    stBtn.type = 'button'; stBtn.className = 'pact'; stBtn.id = 'pstyleBtn'; stBtn.textContent = '样式'; stBtn.title = '线宽 / 实虚线 / 填充 / 点大小 / 标签';
+    stBtn.addEventListener('click', function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); toggleStylePop(); });
+    pal.appendChild(stBtn);
+    var pdel = document.createElement('button');
+    pdel.type = 'button'; pdel.className = 'pdel'; pdel.id = 'pdelBtn'; pdel.textContent = '删除'; pdel.title = '删除选中对象（Delete）';
+    pdel.addEventListener('click', function () { deleteSelected(); });
+    pal.appendChild(pdel);
+  }
   function updatePalette() {
     var pal = $('#palette');
     if (!pal) return;
+    var ids = selectedIds();
+    var sig = paletteSig(ids) + '|' + (mode3d ? '3' : '');
+    if (sig !== lastPaletteSig) { lastPaletteSig = sig; buildPaletteDOM(pal, ids); if (!ids.length) closeStylePop(); }
     var it = selection ? getItem(selection) : null;
     pal.hidden = !it || mode3d;
     if (!it || mode3d) return;
     var cur = it.color || (it.kind === 'ink' ? INK : ACCENT);
     var dots = pal.querySelectorAll('.pdot');
-    for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('cur', dots[i].dataset.color === cur);
+    for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('cur', !multiSel.length && dots[i].dataset.color === cur);
     var an = selectionAnchorScreen(it);
     if (!an) return;
-    var bw = pal.offsetWidth || 280, bh = pal.offsetHeight || 40;
+    var bw = pal.offsetWidth || 300, bh = pal.offsetHeight || 40;
     var x = clamp(an.x - bw / 2, 8, Math.max(8, W - bw - 8));
     var topSafe = 56;
     var y = an.y - bh - 26;
     if (y < topSafe) y = clamp(an.y + 28, topSafe, Math.max(topSafe, H - bh - 74));
     pal.style.left = Math.round(x) + 'px';
     pal.style.top = Math.round(y) + 'px';
+    if (styleOpen) positionStylePop();
   }
   function setSelectedColor(color) {
-    if (!selection) return;
-    var it = getItem(selection);
-    if (!it) return;
+    var ids = selectedIds();
+    if (!ids.length) return;
     pushHistory();
-    it.color = color;
+    ids.forEach(function (id) { var it = getItem(id); if (it) it.color = color; });
     afterChange();
   }
+  function selectedStyledItems() { return selectedIds().map(getItem).filter(Boolean); }
+  function closeStylePop() {
+    if (!styleOpen) return;
+    styleOpen = false;
+    var sp = $('#stylePop'); if (sp) sp.hidden = true;
+  }
+  function toggleStylePop() {
+    styleOpen = !styleOpen;
+    var sp = $('#stylePop'); if (!sp) return;
+    sp.hidden = !styleOpen;
+    if (styleOpen) { syncStylePop(); positionStylePop(); }
+    schedule();
+  }
+  function positionStylePop() {
+    var sp = $('#stylePop'), pal = $('#palette'); if (!sp || !pal || sp.hidden) return;
+    var pr = pal.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    if (!pr.width) return;
+    var h = sp.offsetHeight || 190, sw = sp.offsetWidth || 244;
+    var palL = pr.left - sr.left, palT = pr.top - sr.top, palR = pr.right - sr.left, palB = pr.bottom - sr.top;
+    var x = clamp(palL, 8, Math.max(8, W - sw - 8));   /* OPT_B3_UI2 */
+    var y = palT - h - 6;
+    if (y < 48) {
+      if (palR + 8 + sw <= W - 8) { x = palR + 8; y = clamp(palT, 8, Math.max(8, H - h - 8)); }
+      else if (palL - 8 - sw >= 8) { x = palL - 8 - sw; y = clamp(palT, 8, Math.max(8, H - h - 8)); }
+      else y = Math.min(palB + 6, Math.max(8, H - h - 8));
+    }
+    sp.style.left = Math.round(x) + 'px';
+    sp.style.top = Math.round(y) + 'px';
+  }
+  function syncStylePop() {
+    var sp = $('#stylePop'); if (!sp) return;
+    var items = selectedStyledItems();
+    var first = items[0] || {};
+    var btns = sp.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i], on = false;
+      if (b.dataset.lw != null) on = Math.abs(Number(b.dataset.lw) - (first.lw || 3)) < 0.01;
+      else if (b.dataset.dash != null) on = (b.dataset.dash === '1') === !!first.dash;
+      else if (b.dataset.fill != null) on = (b.dataset.fill === '1') === (first.fill === 1);
+      else if (b.dataset.pd != null) on = Math.abs(Number(b.dataset.pd) - (first.psize || 1)) < 0.01;
+      b.classList.toggle('on', on);
+    }
+    var row = $('#spLabelRow'), inp = $('#spLabel');
+    if (row && inp) {
+      var show = items.length === 1 && first.kind === 'point';
+      row.hidden = !show;
+      if (show && document.activeElement !== inp) inp.value = first.label || '';
+    }
+    var spEl = $('#stylePop');
+    if (spEl) {
+      var areaKinds = ['circle', 'ellipse', 'polygon'];
+      var fillRow = spEl.querySelector('.sp-row[data-row="fill"]');
+      if (fillRow) fillRow.hidden = !(items.length && items.every(function (x) { return areaKinds.indexOf(x.kind) >= 0; }));
+      var lwRow = spEl.querySelector('.sp-row[data-row="lw"]');
+      if (lwRow) lwRow.hidden = !!(items.length === 1 && (first.kind === 'point' || first.kind === 'text'));
+      var pdRow = spEl.querySelector('.sp-row[data-row="pd"]');
+      if (pdRow) pdRow.hidden = !items.some(function (x) { return x.kind === 'point'; });
+    }
+  }
+  function applyStyle(key, val) {
+    var items = selectedStyledItems(); if (!items.length) return;
+    pushHistory();
+    items.forEach(function (it) {
+      if (key === 'lw') it.lw = val;
+      else if (key === 'dash') it.dash = val;
+      else if (key === 'fill') it.fill = val;
+      else if (key === 'psize') it.psize = val;
+    });
+    afterChange();
+    syncStylePop();
+  }
 
+  function drawBoxSelect() {
+    if (!boxSel || !boxSel.active) return;
+    var x = Math.min(boxSel.x0, boxSel.x1), y = Math.min(boxSel.y0, boxSel.y1);
+    var w = Math.abs(boxSel.x1 - boxSel.x0), h = Math.abs(boxSel.y1 - boxSel.y0);
+    ctx.save();
+    ctx.fillStyle = 'rgba(47, 107, 255, 0.10)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(47, 107, 255, 0.75)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]); ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+  }
   function drawFx() {
     if (!fx) return;
     var t = eo(clamp((performance.now() - fx.t0) / 170, 0, 1));
@@ -1976,8 +2352,13 @@
     if (dockPreview) drawPreviewCurve(dockPreview);
     for (var j = 0; j < scene.seqs.length; j++) drawSequence(scene.seqs[j]);
     drawItems();
+    drawTraces();
+    drawVints();
+    drawCreatePreview();
+    drawBoxSelect();
     drawMeasures();
     drawFunctionLabels();
+    drawAnalysisMarks();
     if (stroke && stroke.pts.length > 1) {
       ctx.beginPath();
       var p0 = stroke.pts[0]; ctx.moveTo(p0.x, p0.y);
@@ -2424,19 +2805,80 @@
     acceptStroke(pts);
   }
 
+  /* ============================== selection model ============================== */
+  function selectedIds() {
+    var out = [];
+    if (selection && getItem(selection)) out.push(selection);
+    for (var i = 0; i < multiSel.length; i++) {
+      var id = multiSel[i];
+      if (id !== selection && getItem(id) && out.indexOf(id) < 0) out.push(id);
+    }
+    return out;
+  }
+  function setSelectionIds(ids) {
+    var clean = [];
+    (ids || []).forEach(function (id) { if (id && getItem(id) && clean.indexOf(id) < 0) clean.push(id); });
+    selection = clean.length ? clean[clean.length - 1] : null;
+    multiSel = clean.slice(0, -1);
+    closeStylePop();
+    updateDelBtn();
+    schedule();
+  }
+  function selectOnTap(id, shift) {
+    if (shift) {
+      var ids = selectedIds();
+      var i = ids.indexOf(id);
+      if (i >= 0) ids.splice(i, 1); else ids.push(id);
+      setSelectionIds(ids);
+    } else setSelectionIds([id]);
+  }
+  function isSelected(id) { return id === selection || multiSel.indexOf(id) >= 0; }
+  function pruneSelection() {
+    multiSel = multiSel.filter(function (id) { return !!getItem(id); });
+    if (selection && !getItem(selection)) selection = multiSel.length ? multiSel.pop() : null;
+    for (var k in traced) if (!getItem(k)) { delete traced[k]; delete traces[k]; }
+    for (var a in pointAnims) if (!getItem(a)) delete pointAnims[a];
+  }
+  function applyBoxSelect(bs) {
+    var x0 = Math.min(bs.x0, bs.x1), x1 = Math.max(bs.x0, bs.x1), y0 = Math.min(bs.y0, bs.y1), y1 = Math.max(bs.y0, bs.y1);
+    var picked = bs.additive ? selectedIds() : [];
+    for (var i = 0; i < scene.items.length; i++) {
+      var it = scene.items[i];
+      if (it.kind === 'xform') continue;
+      var inside = false;
+      if (it.kind === 'point') {
+        if (isFinite(it.x) && isFinite(it.y)) { var sp = toScreen(it); inside = sp.x >= x0 && sp.x <= x1 && sp.y >= y0 && sp.y <= y1; }
+      } else {
+        var an = selectionAnchorScreen(it);
+        if (an) inside = an.x >= x0 && an.x <= x1 && an.y >= y0 && an.y <= y1;
+      }
+      if (inside && picked.indexOf(it.id) < 0) picked.push(it.id);
+    }
+    if (!picked.length) { if (!bs.additive) setSelectionIds([]); return; }
+    setSelectionIds(picked);
+    if (picked.length > 1) toast('已选 ' + picked.length + ' 个对象（可改色、统一样式或删除）', 1600);
+  }
+
   /* ============================== mutations / UI sync ============================== */
   function updateEmpty() {
     var has = scene.items.length + scene.funcs.length + scene.seqs.length > 0;
     document.body.classList.toggle('has-content', has);
   }
-  function updateDelBtn() { $('#delBtn').disabled = !selection; }
+  function updateDelBtn() { $('#delBtn').disabled = !selectedIds().length; }
   function afterChange() {
     computeAll();
     refreshLoci();
+    pruneSelection();
     updateEmpty(); updateDelBtn(); updateHistBtns();
     renderConicList(); renderXformList(); renderParamStrip();
+    if (analysis) refreshAnalysis();
     persist();
     schedule();
+  }
+  function reflectCleanup() {
+    traces = {}; traced = {}; pointAnims = {};
+    if (pointAnimRaf) { cancelAnimationFrame(pointAnimRaf); pointAnimRaf = 0; }
+    closeStylePop();
   }
   function removeWithDependents(id) {
     var kill = {}; kill[id] = true;
@@ -2456,10 +2898,11 @@
     rebuildMap();
   }
   function deleteSelected() {
-    if (!selection) return;
+    var ids = selectedIds();
+    if (!ids.length) return;
     pushHistory();
-    removeWithDependents(selection);
-    selection = null;
+    for (var i = 0; i < ids.length; i++) removeWithDependents(ids[i]);
+    selection = null; multiSel = [];
     fx = null;
     afterChange();
   }
@@ -2467,7 +2910,7 @@
     if (!scene.items.length && !scene.funcs.length && !scene.seqs.length) return;
     pushHistory();
     scene.items = []; scene.funcs = []; scene.seqs = []; scene.map = new Map();
-    selection = null; pending.points = []; pending.objs = []; fx = null;
+    selection = null; multiSel = []; pending.points = []; pending.objs = []; fx = null; reflectCleanup();
     stopParamAnims(true);
     renderFnList(); renderSeqList();
     afterChange();
@@ -2492,10 +2935,7 @@
     }, 2600);
   }
   function pickOrCreatePoint(s, w) {
-    var near = hitPoint(s, 24);
-    if (near) return near.id;
-    var p = addItem({ kind: 'point', x: w.x, y: w.y, dep: null, color: ACCENT });
-    return p.id;
+    return acquirePointAt(s, w);
   }
   function finishPolygon() {
     var ids = pending.points.slice();
@@ -2524,7 +2964,9 @@
     eraser: '橡皮擦：按住拖动，整笔擦除笔迹 / 图形 / 点（可选色块与删除按钮改单个）',
     angle: '角度：依次点角的边点、顶点、另一边点（空白处自动新建点）',
     mark: '关系标记：选上方「等长 / 平行」，再点线段或直线；再点循环 1→2→取消',
-    text: '文字批注：点画布输入文字，Enter 确定；点已有文字可修改'
+    text: '文字批注：点画布输入文字，Enter 确定；点已有文字可修改',
+    rect: '矩形：按住拖拽画矩形（Shift 正方形）；单击两点也可',
+    ellipse: '椭圆：按住拖出矩形范围生成椭圆（中心 + 长轴 / 短轴）'
   };
   function updateXformBar() {
     var bar = $('#xformBar'); if (!bar) return;
@@ -2616,7 +3058,7 @@
     return null;
   }
   function setTool(t) {
-    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null;
+    tool = t; pending.points = []; pending.objs = []; pending.xf = null; objDrag = null; drawCreate = null; boxSel = null;
     if (textEdit) cancelTextEditor();
     if (mode3d) exit3D();
     closeToolMenu();
@@ -2650,15 +3092,25 @@
     if (elh.textContent !== h) elh.textContent = h;
   }
 
-  function handleTap(w, s) {
+  function handleTap(w, s, shift) {
     if (tool === 'move') {
       var p = hitPoint(s, 20);
-      if (p) { selection = p.id; updateDelBtn(); schedule(); return; }
+      if (p) { selectOnTap(p.id, shift); return; }
       var o = hitShape(s, 16);
-      selection = o ? o.id : null; updateDelBtn(); schedule(); return;
+      if (o) { selectOnTap(o.id, shift); return; }
+      if (!shift) setSelectionIds([]);
+      return;
     }
     if (tool === 'point') {
       if (hitPoint(s, 18)) return;
+      var vp = hitVirtual(s, 16);
+      if (vp) {
+        pushHistory();
+        addItem({ kind: 'point', dep: 'inter', a: vp.a, b: vp.b, idx: vp.idx, color: ACCENT });
+        computeAll(); afterChange();
+        toast('已创建交点（可随图形拖动）', 1300);
+        return;
+      }
       var obj = hitObject(s, 12);
       if (obj) {
         pushHistory();
@@ -3791,6 +4243,7 @@
       }
       if (dirty) {
         computeAll();
+        refreshAnalysis();
         schedule();
         paramAnimRaf = requestAnimationFrame(step);
       } else {
@@ -3836,6 +4289,7 @@
           syncParamUI(f, p);
           computeAll();
           refreshLoci();
+          refreshAnalysis();
           schedule();
         };
         rng.addEventListener('pointerdown', startEdit);
@@ -3878,7 +4332,7 @@
       p.value = parseFloat(inp.value); val.textContent = Number(p.value).toFixed(1);
       if (owner && owner.kind === 'seq') updateSeqMeta(owner);
       if (owner) syncParamUI(owner, p);
-      computeAll(); schedule();
+      computeAll(); refreshAnalysis(); schedule();
     });
     inp.addEventListener('change', function () { busy = false; refreshLoci(); persist(); });
     row.appendChild(inp); row.appendChild(val);
@@ -3896,6 +4350,165 @@
   function updateSeqMeta(f) {
     if (!f._metaEl) return;
     try { f._metaEl.textContent = evalTerms(f, 5); } catch (_) {}
+  }
+  function bisectRoot(fnEval, a, b) {
+    var fa = fnEval(a), fb = fnEval(b);
+    if (!isFinite(fa) || !isFinite(fb)) return null;
+    for (var i = 0; i < 40; i++) {
+      var m = (a + b) / 2, fm = fnEval(m);
+      if (!isFinite(fm)) return null;
+      if (Math.abs(fm) < 1e-9) return m;
+      if ((fa < 0) === (fm < 0)) { a = m; fa = fm; } else { b = m; fb = fm; }
+    }
+    return (a + b) / 2;
+  }
+  function analyzeFunction(f) {
+    var items = [];
+    var ev = function (x) { return curveValue(f, x); };
+    var cx = view.cx || 0;
+    var x0 = cx - 12, x1 = cx + 12, N = 1200, dx = (x1 - x0) / N;
+    var pts = [];
+    for (var i = 0; i <= N; i++) { var x = x0 + i * dx; pts.push({ x: x, y: ev(x) }); }
+    var zeros = [];
+    for (var zi = 1; zi < pts.length && zeros.length < 8; zi++) {
+      var a = pts[zi - 1], b = pts[zi];
+      if (!isFinite(a.y) || !isFinite(b.y)) continue;
+      if (Math.abs(a.y) < 1e-9) { zeros.push(a.x); continue; }
+      if ((a.y < 0) !== (b.y < 0) && Math.abs(a.y - b.y) < 60) {
+        var r = bisectRoot(ev, a.x, b.x);
+        if (r !== null && isFinite(r)) zeros.push(r);
+      }
+    }
+    var uniq = [];
+    zeros.forEach(function (z) { for (var k = 0; k < uniq.length; k++) if (Math.abs(uniq[k] - z) < 0.02) return; uniq.push(z); });
+    uniq.forEach(function (z) {
+      var zr = Math.round(z * 1000) / 1000;
+      items.push({ x: zr, y: 0, kind: 'zero', text: '零点 (' + fnum(zr) + ', 0)' });
+    });
+    var y0 = ev(0);
+    if (isFinite(y0) && Math.abs(y0) < 1e6 && !uniq.some(function (z) { return Math.abs(z) < 1e-3; })) {
+      var y0r = Math.round(y0 * 1000) / 1000;
+      items.push({ x: 0, y: y0r, kind: 'yint', text: '与 y 轴交于 (0, ' + fnum(y0r) + ')' });
+    }
+    var ext = [];
+    var h = Math.max(1e-4, dx * 0.1);
+    var deriv = function (x) { var yp = ev(x + h), ym = ev(x - h); if (!isFinite(yp) || !isFinite(ym)) return NaN; return (yp - ym) / (2 * h); };
+    var prevD = deriv(pts[1].x);
+    for (var j = 2; j < pts.length - 1 && ext.length < 4; j++) {
+      var xj = pts[j].x;
+      var dj = deriv(xj);
+      if (!isFinite(prevD) || !isFinite(dj)) { prevD = dj; continue; }
+      if ((prevD > 0) !== (dj > 0) && Math.abs(prevD) < 1e4 && Math.abs(dj) < 1e4) {
+        var lo = xj - dx, hi = xj + dx;
+        var isMax = prevD > 0 && dj < 0;
+        for (var it = 0; it < 28; it++) {
+          var m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+          var v1 = ev(m1), v2 = ev(m2);
+          if (!isFinite(v1) || !isFinite(v2)) break;
+          if (isMax ? (v1 < v2) : (v1 > v2)) lo = m1; else hi = m2;
+        }
+        var xv = (lo + hi) / 2, yv = ev(xv);
+        if (isFinite(yv) && Math.abs(yv) < 1e5) ext.push({ x: xv, y: yv, isMax: isMax });
+      }
+      prevD = dj;
+    }
+    var extU = [];
+    ext.forEach(function (e) { for (var k = 0; k < extU.length; k++) if (Math.abs(extU[k].x - e.x) < 0.05) return; extU.push(e); });
+    var axis = null;
+    extU.forEach(function (e) {
+      var xr = Math.round(e.x * 1000) / 1000, yr = Math.round(e.y * 1000) / 1000;
+      var isVertex = extU.length === 1;
+      if (isVertex) axis = xr;
+      items.push({ x: xr, y: yr, kind: 'vertex', text: (isVertex ? '顶点' : (e.isMax ? '极大值' : '极小值')) + ' (' + fnum(xr) + ', ' + fnum(yr) + ')' });
+    });
+    for (var gi = 0; gi < scene.funcs.length && items.length < 14; gi++) {
+      var g = scene.funcs[gi];
+      if (g === f || !g.show) continue;
+      var prevX = x0, prevDiff = ev(x0) - curveValue(g, x0), found = 0;
+      for (var xi = 1; xi <= N && found < 4; xi++) {
+        var xx = x0 + xi * dx;
+        var curDiff = ev(xx) - curveValue(g, xx);
+        if (isFinite(prevDiff) && isFinite(curDiff) && (prevDiff < 0) !== (curDiff < 0) && Math.abs(prevDiff - curDiff) < 60) {
+          var rr = bisectRoot(function (t) { var yv2 = curveValue(f, t), gv = curveValue(g, t); return isFinite(yv2) && isFinite(gv) ? yv2 - gv : NaN; }, prevX, xx);
+          if (rr !== null && isFinite(rr)) {
+            found++;
+            var xr2 = Math.round(rr * 1000) / 1000, yr2 = Math.round(curveValue(f, xr2) * 1000) / 1000;
+            items.push({ x: xr2, y: yr2, kind: 'inter', text: '与 y = ' + g.expr + ' 交点 (' + fnum(xr2) + ', ' + fnum(yr2) + ')' });
+          }
+        }
+        prevX = xx; prevDiff = curDiff;
+      }
+    }
+    return { items: items, axis: axis };
+  }
+  function closeAnalysis() {
+    analysis = null;
+    var box = $('#analysisBox'); if (box) box.hidden = true;
+    schedule();
+  }
+  function renderAnalysis() {
+    var box = $('#analysisBox'); if (!box) return;
+    if (!analysis || !analysis.result) { box.hidden = true; return; }
+    var f = fnById(analysis.fnId); if (!f) { closeAnalysis(); return; }
+    box.hidden = false;
+    positionAnalysisBox();
+    var title = $('#anTitle'); if (title) title.textContent = 'y = ' + f.expr;
+    var body = $('#anBody'); if (!body) return;
+    body.textContent = '';
+    var items = analysis.result.items;
+    if (analysis.result.axis !== null && analysis.result.axis !== undefined) {
+      var axRow = el('div', 'an-item');
+      var axDot = el('span', 'an-dot'); axDot.style.background = '#c17f00';
+      axRow.appendChild(axDot); axRow.appendChild(el('span', null, '对称轴 x = ' + fnum(analysis.result.axis)));
+      body.appendChild(axRow);
+    }
+    if (!items.length) {
+      body.appendChild(el('div', 'an-note', '当前范围内没有找到零点 / 顶点 / 交点，可移动视图或调整参数再看。'));
+      return;
+    }
+    var order = { zero: 0, vertex: 1, yint: 2, inter: 3 };
+    items.slice().sort(function (a, b) { return (order[a.kind] - order[b.kind]) || (a.x - b.x); }).forEach(function (it) {
+      var row = el('div', 'an-item');
+      var dot = el('span', 'an-dot');
+      dot.style.background = it.kind === 'vertex' ? '#c17f00' : it.kind === 'inter' ? '#8b5cf6' : it.kind === 'yint' ? '#0e9fa6' : (f.color || ACCENT);
+      row.appendChild(dot);
+      row.appendChild(el('span', null, it.text));
+      body.appendChild(row);
+    });
+    body.appendChild(el('div', 'an-note', '数值求根（视图左右 ±12）；参数变化时实时更新。'));
+  }
+  function refreshAnalysis(force) {
+    if (!analysis) return;
+    var f = fnById(analysis.fnId);
+    if (!f) { closeAnalysis(); return; }
+    var now = performance.now();
+    if (!force && now - (analysis._t || 0) < 120) return;
+    analysis._t = now;
+    analysis.result = analyzeFunction(f);
+    renderAnalysis();
+    schedule();
+  }
+  function toggleAnalysis(fid) {
+    if (analysis && analysis.fnId === fid) { closeAnalysis(); return; }
+    var f = fnById(fid); if (!f) return;
+    analysis = { fnId: fid, _t: 0, result: null };
+    refreshAnalysis(true);
+    toast('已分析 y = ' + f.expr + '：结果见右侧清单与图中标记', 1900);
+  }
+  function drawAnalysisMarks() {
+    if (!analysis || !analysis.result) return;
+    var f = fnById(analysis.fnId); if (!f) return;
+    var items = analysis.result.items;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var sp = toScreen({ x: it.x, y: it.y });
+      if (sp.x < -20 || sp.x > W + 20 || sp.y < -20 || sp.y > H + 20) continue;
+      var col = it.kind === 'vertex' ? '#c17f00' : it.kind === 'inter' ? '#8b5cf6' : it.kind === 'yint' ? '#0e9fa6' : (f.color || ACCENT);
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(5.2), 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = col; ctx.stroke();
+      drawBadge(it.text, sp.x, sp.y - 12, col, true);
+    }
   }
   function itemCard(kindOwner) {
     var f = kindOwner;
@@ -3954,6 +4567,14 @@
       f._metaEl = meta;
       card.appendChild(meta);
       updateSeqMeta(f);
+    }
+    if (f.kind === 'func') {
+      var tools = el('div', 'fcard-tools');
+      var anBtn = el('button', 'fanalyze', '分析：零点 · 顶点 · 交点');
+      anBtn.type = 'button';
+      anBtn.addEventListener('click', function () { toggleAnalysis(f.id); });
+      tools.appendChild(anBtn);
+      card.appendChild(tools);
     }
     return card;
   }
@@ -4151,11 +4772,18 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 1500);
   }
+  function positionAnalysisBox() {
+    var box = $('#analysisBox'); if (!box) return;
+    var panelOpen = document.body.classList.contains('panel-open');
+    box.style.right = (panelOpen && W >= 680) ? '340px' : '12px';
+  }
   function openPanel(open) {
     var p = $('#panel');
     var now = arguments.length ? !!open : !p.classList.contains('open');
     p.classList.toggle('open', now);
+    document.body.classList.toggle('panel-open', now);
     $('#panelBtn').classList.toggle('on', now);
+    positionAnalysisBox();
   }
   function openTextEditor(sp, worldPt, editId) {
     var inp = $('#textEditor'); if (!inp) return;
@@ -4207,12 +4835,12 @@
     if (tool === 'mark') updateHint();
   }
   function exportPng() {
-    var keepSel = selection, keepFx = fx;
-    selection = null; fx = null;
+    var keepSel = selection, keepMulti = multiSel.slice(), keepFx = fx;
+    selection = null; multiSel = []; fx = null;
     draw();
     var dataUrl;
     try { dataUrl = cv.toDataURL('image/png'); } catch (_) { dataUrl = ''; }
-    selection = keepSel; fx = keepFx;
+    selection = keepSel; multiSel = keepMulti; fx = keepFx;
     schedule();
     if (!dataUrl) { toast('无法生成图片', 1600); return; }
     if (window.parent && window.parent !== window) {
@@ -4224,6 +4852,90 @@
       document.body.appendChild(a); a.click(); a.remove();
       toast('已导出 PNG 图片', 1400);
     }
+  }
+
+  function constrainCreate(dc) {
+    var w0 = toWorld({ x: dc.x0, y: dc.y0 }), w1 = toWorld({ x: dc.x1, y: dc.y1 });
+    if (dc.shiftKey) {
+      if (dc.tool === 'segment' || dc.tool === 'line') {
+        var dx = w1.x - w0.x, dy = w1.y - w0.y, L = Math.hypot(dx, dy);
+        if (L > 1e-6) {
+          var ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+          w1 = { x: w0.x + Math.cos(ang) * L, y: w0.y + Math.sin(ang) * L };
+        }
+      } else if (dc.tool === 'rect') {
+        var side = Math.max(Math.abs(w1.x - w0.x), Math.abs(w1.y - w0.y));
+        w1 = { x: w0.x + (w1.x - w0.x < 0 ? -side : side), y: w0.y + (w1.y - w0.y < 0 ? -side : side) };
+      }
+    }
+    return { w0: w0, w1: w1 };
+  }
+  function drawCreatePreview() {
+    if (!drawCreate || !drawCreate.active) return;
+    var g = constrainCreate(drawCreate), w0 = g.w0, w1 = g.w1;
+    var s0 = toScreen(w0), s1 = toScreen(w1);
+    ctx.save();
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = 'rgba(47, 107, 255, 0.78)';
+    ctx.fillStyle = 'rgba(47, 107, 255, 0.07)';
+    ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    var label = '';
+    if (drawCreate.tool === 'segment' || drawCreate.tool === 'line') {
+      ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
+      label = '长 ' + fnum(Math.hypot(w1.x - w0.x, w1.y - w0.y));
+    } else if (drawCreate.tool === 'circle') {
+      var rr = Math.hypot(w1.x - w0.x, w1.y - w0.y) * view.scale;
+      ctx.beginPath(); ctx.arc(s0.x, s0.y, Math.max(1, rr), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
+      label = 'r = ' + fnum(rr / view.scale);
+    } else if (drawCreate.tool === 'ellipse') {
+      var ecx = (s0.x + s1.x) / 2, ecy = (s0.y + s1.y) / 2;
+      var erx = Math.abs(s1.x - s0.x) / 2, ery = Math.abs(s1.y - s0.y) / 2;
+      ctx.beginPath(); ctx.ellipse(ecx, ecy, Math.max(1, erx), Math.max(1, ery), 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      label = 'a = ' + fnum(erx / view.scale) + ', b = ' + fnum(ery / view.scale);
+    } else if (drawCreate.tool === 'rect') {
+      ctx.beginPath(); ctx.rect(Math.min(s0.x, s1.x), Math.min(s0.y, s1.y), Math.abs(s1.x - s0.x), Math.abs(s1.y - s0.y)); ctx.fill(); ctx.stroke();
+      label = fnum(Math.abs(w1.x - w0.x)) + ' × ' + fnum(Math.abs(w1.y - w0.y));
+    }
+    ctx.restore();
+    if (label) {
+      drawBadge(label, clamp(s1.x, 60, W - 60), Math.max(64, s1.y - 14), ACCENT, false);
+    }
+  }
+  function finishDrawCreate(dc, endScreen) {
+    if (endScreen) { dc.x1 = endScreen.x; dc.y1 = endScreen.y; }
+    var g = constrainCreate(dc), w0 = g.w0, w1 = g.w1;
+    var startS = { x: dc.x0, y: dc.y0 }, endS = toScreen(w1);
+    pushHistory();
+    var made = null;
+    if (dc.tool === 'segment' || dc.tool === 'line') {
+      var aId = acquirePointAt(startS, w0);
+      var bId = acquirePointAt(endS, w1);
+      if (aId === bId) { hist.pop(); toast('起点和终点太近', 1200); return; }
+      made = dc.tool === 'segment'
+        ? addItem({ kind: 'segment', p1: aId, p2: bId, color: ACCENT })
+        : addItem({ kind: 'line', def: { type: '2p', p1: aId, p2: bId }, color: ACCENT });
+    } else if (dc.tool === 'circle') {
+      var cId = acquirePointAt(startS, w0);
+      var rId = acquirePointAt(endS, w1);
+      if (cId === rId) { hist.pop(); toast('半径太小', 1200); return; }
+      made = addItem({ kind: 'circle', p1: cId, p2: rId, color: ACCENT });
+    } else if (dc.tool === 'ellipse') {
+      var cx = (w0.x + w1.x) / 2, cy = (w0.y + w1.y) / 2;
+      var rx = Math.abs(w1.x - w0.x) / 2, ry = Math.abs(w1.y - w0.y) / 2;
+      if (rx < 0.08 || ry < 0.08) { hist.pop(); toast('按住拖出一个范围生成椭圆', 1400); return; }
+      var pc = addItem({ kind: 'point', x: cx, y: cy, dep: null, color: ACCENT });
+      var pa = addItem({ kind: 'point', x: cx + rx, y: cy, dep: null, color: ACCENT });
+      var pb = addItem({ kind: 'point', x: cx, y: cy + ry, dep: null, color: ACCENT });
+      made = addItem({ kind: 'ellipse', p1: pc.id, p2: pa.id, p3: pb.id, color: ACCENT });
+    } else if (dc.tool === 'rect') {
+      if (Math.abs(w1.x - w0.x) < 0.08 || Math.abs(w1.y - w0.y) < 0.08) { hist.pop(); toast('按住拖拽生成矩形', 1400); return; }
+      var corners = [[w0.x, w0.y], [w1.x, w0.y], [w1.x, w1.y], [w0.x, w1.y]];
+      var pids = corners.map(function (c) { return addItem({ kind: 'point', x: c[0], y: c[1], dep: null, color: ACCENT }).id; });
+      made = addItem({ kind: 'polygon', pts: pids, color: ACCENT });
+    }
+    if (!made) { hist.pop(); return; }
+    finishTool(made.id);
   }
 
   /* ============================== bottom function dock & finish tool ============================== */
@@ -4264,7 +4976,7 @@
     schedule();
   }
   function finishTool(madeId) {
-    if (madeId) { selection = madeId; updateDelBtn(); }
+    if (madeId) { selection = madeId; multiSel = []; updateDelBtn(); }
     afterChange();
     if (autoReturn && AUTO_STICKY_TOOLS.indexOf(tool) < 0) setTool('move');
     schedule();
@@ -4274,6 +4986,90 @@
     if (!btn) return;
     btn.classList.toggle('on', autoReturn);
     var b = btn.querySelector('b'); if (b) b.textContent = (autoReturn ? '✓ ' : '○ ') + '完成后自动回到选择';
+  }
+
+  /* ============================== trace & point animation ============================== */
+  function recordTracePoint(it) {
+    if (!it || !isFinite(it.x) || !isFinite(it.y)) return;
+    var arr = traces[it.id] || (traces[it.id] = []);
+    var last = arr[arr.length - 1];
+    if (!last || Math.hypot(last.x - it.x, last.y - it.y) > 0.02) arr.push({ x: it.x, y: it.y });
+    if (arr.length > 420) arr.shift();
+  }
+  function drawTraces() {
+    for (var id in traces) {
+      if (!Object.prototype.hasOwnProperty.call(traces, id)) continue;
+      var arr = traces[id]; if (!arr || !arr.length) continue;
+      var it = getItem(id); if (!it) continue;
+      var col = it.color || ACCENT;
+      for (var i = 0; i < arr.length; i++) {
+        var sp = toScreen(arr[i]);
+        if (sp.x < -6 || sp.x > W + 6 || sp.y < -6 || sp.y > H + 6) continue;
+        var al = 0.16 + 0.62 * (i / Math.max(1, arr.length - 1));
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, lw(2.2), 0, Math.PI * 2);
+        ctx.fillStyle = rgba(col, al); ctx.fill();
+      }
+    }
+  }
+  function anyPointAnim() {
+    for (var k in pointAnims) if (Object.prototype.hasOwnProperty.call(pointAnims, k)) return true;
+    return false;
+  }
+  function stopPointAnims(skip) {
+    pointAnims = {};
+    if (pointAnimRaf) { cancelAnimationFrame(pointAnimRaf); pointAnimRaf = 0; }
+    if (!skip) updatePalette();
+  }
+  function startPointAnimLoop() {
+    if (pointAnimRaf) return;
+    pointAnimLast = 0;
+    var step = function (ts) {
+      pointAnimRaf = 0;
+      if (!anyPointAnim()) { schedule(); return; }
+      var dt = pointAnimLast ? Math.min(0.06, Math.max(0.004, (ts - pointAnimLast) / 1000)) : 0.016;
+      pointAnimLast = ts;
+      var keys = Object.keys(pointAnims);
+      for (var ki = 0; ki < keys.length; ki++) {
+        var id = keys[ki];
+        var it = getItem(id), st = pointAnims[id];
+        if (!it || !st || (it.dep !== 'glider' && it.dep !== 'curve')) { delete pointAnims[id]; continue; }
+        var dom = driverDomain(it);
+        if (!dom || !dom.vals || dom.vals.length < 2) { delete pointAnims[id]; continue; }
+        var mn = dom.vals[0], mx = dom.vals[dom.vals.length - 1];
+        if (dom.type === 't') {
+          var tv = Number(isFinite(it.t) ? it.t : mn) + (st.dir || 1) * (mx - mn) * dt / 4.2;
+          if (tv >= mx) { tv = mx; st.dir = -1; } else if (tv <= mn) { tv = mn; st.dir = 1; }
+          it.t = tv;
+        } else {
+          if (!st.range) st.range = [view.cx - (W / 2) / view.scale, view.cx + (W / 2) / view.scale];
+          var r0 = st.range[0], r1 = st.range[1];
+          var xv = Number(isFinite(it.x) ? it.x : r0) + (st.dir || 1) * (r1 - r0) * dt / 5.5;
+          if (xv >= r1) { xv = r1; st.dir = -1; } else if (xv <= r0) { xv = r0; st.dir = 1; }
+          it.x = xv;
+        }
+        if (traced[id]) recordTracePoint(it);
+      }
+      computeAll();
+      schedule();
+      pointAnimRaf = requestAnimationFrame(step);
+    };
+    pointAnimRaf = requestAnimationFrame(step);
+  }
+  function togglePointAnim(id) {
+    var it = getItem(id); if (!it) return;
+    if (pointAnims[id]) {
+      delete pointAnims[id]; persist(); updatePalette();
+      toast('已暂停该点动画', 1200); schedule(); return;
+    }
+    if (it.dep !== 'glider' && it.dep !== 'curve') { toast('只有对象上 / 曲线上的点可以播放动画', 1500); return; }
+    pushHistory();
+    var dom = driverDomain(it);
+    var stt = { dir: 1 };
+    if (dom && dom.type === 'x') stt.range = [view.cx - (W / 2) / view.scale, view.cx + (W / 2) / view.scale];
+    pointAnims[id] = stt;
+    startPointAnimLoop();
+    updatePalette();
+    toast('▶ 动点开始沿路径运动（再点「停止动画」暂停）', 1500);
   }
 
   /* ============================== pointer input ============================== */
@@ -4309,6 +5105,7 @@
     var s = evPos(e);
     if (toolMenuOpen) closeToolMenu();
     closeDisplayMenu();
+    closeStylePop();
     closeSceneMenu();
     if (mode3d) {
       try { cv.setPointerCapture(e.pointerId); } catch (_) {}
@@ -4328,7 +5125,7 @@
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     pointers.set(e.pointerId, { x: s.x, y: s.y, type: e.pointerType });
     if (pointers.size === 2) {
-      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null;
+      stroke = null; drag = null; pan = null; tap = null; objDrag = null; textDrag = null; drawCreate = null; boxSel = null;
       var arr = Array.from(pointers.values());
       beginGesture(arr[0], arr[1]);
       schedule();
@@ -4344,27 +5141,32 @@
     if (tool === 'move') {
       var p = hitPoint(s, e.pointerType === 'touch' ? 24 : 18);
       if (p && (!p.dep || p.dep === 'glider' || p.dep === 'curve')) {
-        drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false };
+        drag = { id: p.id, pointerId: e.pointerId, x0: s.x, y0: s.y, moved: false, pushed: false, shiftKey: !!e.shiftKey };
         return;
       }
       var tHit = hitText(s);
-      if (tHit) { textDrag = { id: tHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, wx0: tHit.x, wy0: tHit.y, moved: false, pushed: false }; return; }
+      if (tHit) { textDrag = { id: tHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, wx0: tHit.x, wy0: tHit.y, moved: false, pushed: false, shiftKey: !!e.shiftKey }; return; }
       var shapeHit = !p ? hitShape(s, 16) : null;
       if (shapeHit && OBJ_DRAG_KINDS.indexOf(shapeHit.kind) >= 0) {
         var roots = collectFreeRoots([shapeHit.id]);
         if (roots.length) {
-          selection = shapeHit.id; updateDelBtn();
-          objDrag = { id: shapeHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y,
+          if (!e.shiftKey) { selection = shapeHit.id; multiSel = []; updateDelBtn(); }
+          objDrag = { id: shapeHit.id, pointerId: e.pointerId, x0: s.x, y0: s.y, shiftKey: !!e.shiftKey,
             roots: roots.map(function (r) { return { it: r, x: r.x, y: r.y }; }), moved: false, pushed: false };
           schedule();
           return;
         }
       }
-      if (p) { selection = p.id; updateDelBtn(); schedule(); return; }
-      tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false };
+      if (p) { selectOnTap(p.id, e.shiftKey); return; }
+      if (e.shiftKey) { boxSel = { pointerId: e.pointerId, x0: s.x, y0: s.y, x1: s.x, y1: s.y, active: false, additive: true }; return; }
+      tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false, shiftKey: !!e.shiftKey };
       return;
     }
-    tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false, construct: true };
+    if (DRAG_CREATE_TOOLS.indexOf(tool) >= 0 && !pending.points.length) {
+      drawCreate = { tool: tool, pointerId: e.pointerId, x0: s.x, y0: s.y, x1: s.x, y1: s.y, active: false, shiftKey: !!e.shiftKey };
+      return;
+    }
+    tap = { sx: s.x, sy: s.y, pointerId: e.pointerId, moved: false, construct: true, shiftKey: !!e.shiftKey };
   });
 
   cv.addEventListener('pointermove', function (e) {
@@ -4404,7 +5206,21 @@
       if (Math.hypot(s.x - drag.x0, s.y - drag.y0) > 3) drag.moved = true;
       if (drag.moved) {
         if (!drag.pushed) { pushHistory(); drag.pushed = true; }
-        dragPointTo(getItem(drag.id), toWorld(s));
+        var targetDrag = getItem(drag.id);
+        var wNow = toWorld(s);
+        if (targetDrag && targetDrag.kind === 'point' && !targetDrag.dep) {
+          var snapP = null, snapD = e.pointerType === 'touch' ? 16 : 9;
+          for (var qi = 0; qi < scene.items.length; qi++) {
+            var qit = scene.items[qi];
+            if (qit === targetDrag || qit.kind !== 'point' || !isFinite(qit.x) || !isFinite(qit.y)) continue;
+            if (!curvePointVisible(qit)) continue;
+            var qsp = toScreen(qit), qd = Math.hypot(qsp.x - s.x, qsp.y - s.y);
+            if (qd < snapD) { snapD = qd; snapP = qit; }
+          }
+          if (snapP) wNow = { x: snapP.x, y: snapP.y };
+        }
+        dragPointTo(targetDrag, wNow);
+        if (traced[drag.id]) recordTracePoint(getItem(drag.id));
         schedule();
       }
       return;
@@ -4433,6 +5249,20 @@
         if (tit) { tit.x = textDrag.wx0 + (s.x - textDrag.x0) / view.scale; tit.y = textDrag.wy0 - (s.y - textDrag.y0) / view.scale; }
         schedule();
       }
+      return;
+    }
+    if (boxSel) {
+      if (boxSel.pointerId !== e.pointerId) return;
+      boxSel.x1 = s.x; boxSel.y1 = s.y;
+      if (!boxSel.active && Math.hypot(boxSel.x1 - boxSel.x0, boxSel.y1 - boxSel.y0) > 5) boxSel.active = true;
+      schedule();
+      return;
+    }
+    if (drawCreate) {
+      if (drawCreate.pointerId !== e.pointerId) return;
+      drawCreate.x1 = s.x; drawCreate.y1 = s.y; drawCreate.shiftKey = !!e.shiftKey;
+      if (!drawCreate.active && Math.hypot(s.x - drawCreate.x0, s.y - drawCreate.y0) > 8) drawCreate.active = true;
+      if (drawCreate.active) schedule();
       return;
     }
     if (tap) {
@@ -4477,26 +5307,39 @@
     }
     if (drag && drag.pointerId === e.pointerId) {
       var d = drag; drag = null;
-      if (!d.moved) { selection = d.id; updateDelBtn(); }
-      else refreshLoci();
-      persist(); schedule();
+      if (!d.moved) { selectOnTap(d.id, d.shiftKey); }
+      else { refreshLoci(); persist(); }
+      schedule();
       return;
     }
     if (textDrag && textDrag.pointerId === e.pointerId) {
       var td = textDrag; textDrag = null;
-      selection = td.id; updateDelBtn();
+      if (td.shiftKey) selectOnTap(td.id, true); else { selection = td.id; multiSel = []; updateDelBtn(); }
       persist(); schedule(); return;
     }
     if (objDrag && objDrag.pointerId === e.pointerId) {
       var od = objDrag; objDrag = null;
       if (od.moved) { refreshLoci(); persist(); }
-      else { selection = od.id; updateDelBtn(); }
+      else { selectOnTap(od.id, od.shiftKey); }
       schedule(); return;
     }
     if (pan && pan.pointerId === e.pointerId) { pan = null; persist(); return; }
+    if (boxSel && boxSel.pointerId === e.pointerId) {
+      var bs = boxSel; boxSel = null;
+      if (!wasCancel && bs.active) applyBoxSelect(bs);
+      schedule(); return;
+    }
+    if (drawCreate && drawCreate.pointerId === e.pointerId) {
+      var dc = drawCreate; drawCreate = null;
+      if (!wasCancel) {
+        if (dc.active) { var ec = evPos(e); dc.x1 = ec.x; dc.y1 = ec.y; dc.shiftKey = !!e.shiftKey; finishDrawCreate(dc); }
+        else handleTap(toWorld({ x: dc.x0, y: dc.y0 }), { x: dc.x0, y: dc.y0 }, !!e.shiftKey);
+      }
+      schedule(); return;
+    }
     if (tap && tap.pointerId === e.pointerId) {
       var tp = tap; tap = null;
-      if (!tp.moved && !wasCancel) handleTap(toWorld({ x: tp.sx, y: tp.sy }), { x: tp.sx, y: tp.sy });
+      if (!tp.moved && !wasCancel) handleTap(toWorld({ x: tp.sx, y: tp.sy }), { x: tp.sx, y: tp.sy }, !!tp.shiftKey);
       return;
     }
   }
@@ -4699,6 +5542,12 @@
     if (scOpen) scOpen.addEventListener('click', function () { closeSceneMenu(); requestOpenSceneFile(); });
     var scDel = $('#sceneDel');
     if (scDel) scDel.addEventListener('click', function () { closeSceneMenu(); deleteActiveScene(); });
+    var scTpl = $('#sceneTpl');
+    if (scTpl) scTpl.addEventListener('click', function () { closeSceneMenu(); openTplLib(); });
+    var tlClose = $('#tlClose');
+    if (tlClose) tlClose.addEventListener('click', closeTplLib);
+    var tlModal = $('#tplLib');
+    if (tlModal) tlModal.addEventListener('click', function (ev) { if (ev.target === tlModal) closeTplLib(); });
     var pj = $('#projBtn');
     if (pj) {
       pj.classList.toggle('on', projectorMode);
@@ -4761,23 +5610,33 @@
       if (ev && ev.stopPropagation) ev.stopPropagation();
       if (toolMenuOpen) closeToolMenu(); else openToolMenu();
     });
-    var pal = $('#palette');
-    if (pal) {
-      pal.textContent = '';
-      for (var ci = 0; ci < COLORS.length; ci++) {
-        (function (color) {
-          var dot = document.createElement('button');
-          dot.type = 'button'; dot.className = 'pdot'; dot.dataset.color = color;
-          dot.style.background = color; dot.title = '改为该颜色'; dot.setAttribute('aria-label', '改为颜色 ' + color);
-          dot.addEventListener('click', function () { setSelectedColor(color); });
-          pal.appendChild(dot);
-        })(COLORS[ci]);
+    var anClose = $('#anClose');
+    if (anClose) anClose.addEventListener('click', closeAnalysis);
+    var sp = $('#stylePop');
+    if (sp) {
+      sp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      sp.addEventListener('click', function (ev) {
+        var t = ev.target; while (t && t !== sp && t.tagName !== 'BUTTON') t = t.parentNode;
+        if (!t || t === sp) return;
+        if (t.dataset.lw != null) applyStyle('lw', Number(t.dataset.lw));
+        else if (t.dataset.dash != null) applyStyle('dash', Number(t.dataset.dash));
+        else if (t.dataset.fill != null) applyStyle('fill', Number(t.dataset.fill));
+        else if (t.dataset.pd != null) applyStyle('psize', Number(t.dataset.pd));
+        ev.stopPropagation();
+      });
+      var sl = $('#spLabel');
+      if (sl) {
+        sl.addEventListener('keydown', function (ev) {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') { ev.preventDefault(); sl.blur(); }
+          else if (ev.key === 'Escape') { ev.preventDefault(); closeStylePop(); }
+        });
+        sl.addEventListener('change', function () {
+          var items = selectedStyledItems();
+          if (items.length !== 1 || items[0].kind !== 'point') return;
+          pushHistory(); items[0].label = String(sl.value || '').trim().slice(0, 4); afterChange();
+        });
       }
-      var sep = document.createElement('span'); sep.className = 'pal-sep'; pal.appendChild(sep);
-      var pdel = document.createElement('button');
-      pdel.type = 'button'; pdel.className = 'pdel'; pdel.id = 'pdelBtn'; pdel.textContent = '删除'; pdel.title = '删除选中对象（Delete）';
-      pdel.addEventListener('click', function () { deleteSelected(); });
-      pal.appendChild(pdel);
     }
     var fnTplBtn = $('#fnTemplateBtn');
     if (fnTplBtn) fnTplBtn.addEventListener('click', openFnBuilder);
@@ -4833,18 +5692,196 @@
       var tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       var key = (e.key || '').toLowerCase();
+      var tlEl = $('#tplLib');
+      if (tlEl && !tlEl.hidden) { if (key === 'escape') { e.preventDefault(); closeTplLib(); } return; }
       if (key === 'escape' && toolMenuOpen) { e.preventDefault(); closeToolMenu(); return; }
       if (key === 'escape' && sceneMenuOpen) { e.preventDefault(); closeSceneMenu(); return; }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !mode3d && KEY_TOOLS[key]) { e.preventDefault(); setTool(KEY_TOOLS[key]); return; }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'z') { e.preventDefault(); undo(); }
       else if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && key === 'z') || key === 'y')) { e.preventDefault(); redo(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
-      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
+      else if (e.key === 'Escape') { if (mode3d) { exit3D(); return; } closeDisplayMenu(); if (textEdit) cancelTextEditor(); pending.points = []; pending.objs = []; pending.xf = null; selection = null; multiSel = []; boxSel = null; closeStylePop(); updateXformBar(); updateHint(); updateDelBtn(); schedule(); }
     });
     if (typeof ResizeObserver !== 'undefined') {
       try { new ResizeObserver(function () { sizeCanvas(); }).observe(stage); } catch (_) {}
     }
     window.addEventListener('resize', function () { sizeCanvas(); if (hwOpen) sizeHwCanvas(); });
+  }
+
+  /* ============================== lesson templates ============================== */
+  function tplPoint(x, y, color) { return addItem({ kind: 'point', x: x, y: y, dep: null, color: color || ACCENT }); }   /* OPT_TPL_DONE */
+  function tplSeg(a, b, color) { return addItem({ kind: 'segment', p1: a.id, p2: b.id, color: color || ACCENT }); }
+  function tplPoly(points, color) { return addItem({ kind: 'polygon', pts: points.map(function (p) { return p.id; }), color: color || ACCENT }); }
+  function tplMid(a, b, color) { var m = addItem({ kind: 'point', dep: 'mid', a: a.id, b: b.id, color: color || '#e2572b' }); computeAll(); return m; }
+  function tplGlider(onObj, t, color) { var g = addItem({ kind: 'point', dep: 'glider', on: onObj.id, t: t, color: color || '#c17f00' }); computeAll(); return g; }
+  function tplText(x, y, text, color, size) { return addItem({ kind: 'text', x: x, y: y, text: text, size: size || 15, color: color || '#475569' }); }
+  function tplAngle(a, b, c, color) { return addItem({ kind: 'angle', a: a.id, b: b.id, c: c.id, color: color || '#0e9fa6' }); }
+  function tplFn(expr, params, color) { return addFunction(expr, { params: params || null, color: color || null }); }
+  var LESSON_TEMPLATES = [
+    {
+      id: 'unit-circle', name: '单位圆与三角函数', tag: '必修一',
+      desc: '单位圆、圆上动点与角；拖动橙点观察角与坐标实时变化',
+      build: function () {
+        view.scale = 68; view.cx = 0; view.cy = 0;
+        var O = tplPoint(0, 0, '#94a3b8');
+        var P = tplPoint(1, 0, '#94a3b8');
+        var c = addItem({ kind: 'circle', p1: O.id, p2: P.id, color: ACCENT });
+        var G = tplGlider(c, Math.PI / 4, '#e2572b');
+        tplSeg(O, P, '#94a3b8');
+        tplSeg(O, G, '#c17f00');
+        tplAngle(P, O, G, '#0e9fa6');
+      }
+    },
+    {
+      id: 'quad-family', name: '二次函数族', tag: '必修一',
+      desc: 'y = a(x−h)²+k：左侧参数条直接拖动 / 播放，观察顶点与零点',
+      build: function () { view.scale = 54; tplFn('a*(x - h)^2 + k', { a: 1, h: 0, k: -1 }, '#2f6bff'); }
+    },
+    {
+      id: 'quad-zeros', name: '二次函数零点探究', tag: '必修一',
+      desc: 'y = ax²+bx+c；配合卡片「分析」查看零点、顶点与对称轴',
+      build: function () { view.scale = 50; tplFn('a*x^2 + b*x + c', { a: 1, b: -2, c: -3 }, '#2f6bff'); }
+    },
+    {
+      id: 'exp-log', name: '指数与对数', tag: '必修一',
+      desc: 'y = aˣ、y = logₐx 与 y = x：拖动底数观察互为反函数',
+      build: function () {
+        view.scale = 50;
+        tplFn('a^x', { a: 2 }, '#2f6bff');
+        tplFn('log(x, a)', { a: 2 }, '#e2572b');
+        tplFn('x', null, '#94a3b8');
+      }
+    },
+    {
+      id: 'sine-family', name: '正弦型函数', tag: '必修四',
+      desc: 'y = A sin(ωx + φπ)：拖动 A / ω / φ 观察振幅、周期与相位',
+      build: function () { view.scale = 48; tplFn('A*sin(w*x + p*pi)', { A: 2, w: 1, p: 0 }, '#2f6bff'); }
+    },
+    {
+      id: 'pythagoras', name: '勾股定理', tag: '必修二',
+      desc: '3-4-5 直角三角形；拖动顶点观察边长与直角标记',
+      build: function () {
+        view.scale = 64; view.cx = 0; view.cy = -0.2;
+        var A = tplPoint(-2, -1.8), B = tplPoint(1, -1.8), C = tplPoint(-2, 2.2);
+        var poly = tplPoly([A, B, C], ACCENT); poly.fill = 1;
+        tplAngle(B, A, C, '#0e9fa6');
+        tplText(0.4, 2.4, 'AB = 3，AC = 4，BC = 5', '#475569', 14);
+        tplText(0.4, 1.8, 'AB² + AC² = BC²', '#2f6bff', 15);
+      }
+    },
+    {
+      id: 'median', name: '三角形中线', tag: '必修二',
+      desc: '三边中点与三条中线交于重心；拖动顶点观察',
+      build: function () {
+        var A = tplPoint(-3, -2), B = tplPoint(3, -2), C = tplPoint(0, 2.4);
+        tplPoly([A, B, C], ACCENT);
+        var M1 = tplMid(B, C), M2 = tplMid(C, A), M3 = tplMid(A, B);
+        tplSeg(A, M1, '#e2572b'); tplSeg(B, M2, '#e2572b'); tplSeg(C, M3, '#e2572b');
+        tplText(-3, 2.9, '三条中线交于重心；拖动顶点观察', '#64748b', 13);
+      }
+    },
+    {
+      id: 'midline', name: '三角形中位线', tag: '必修二',
+      desc: '两边中点连线 ∥ 第三边且等于其一半（箭头为平行标记）',
+      build: function () {
+        var A = tplPoint(-3, -1.8), B = tplPoint(3, -1.8), C = tplPoint(-0.8, 2.4);
+        tplPoly([A, B, C], ACCENT);
+        var M1 = tplMid(A, B), M2 = tplMid(A, C);
+        var segBC = tplSeg(B, C, '#2f6bff'); segBC.marks = { arrow: 1 };
+        var segM = tplSeg(M1, M2, '#e2572b'); segM.marks = { arrow: 1 };
+        tplText(-3, 2.9, '中位线 ∥ BC 且 = ½ BC；拖动顶点观察', '#64748b', 13);
+      }
+    },
+    {
+      id: 'inscribed', name: '圆周角定理', tag: '必修二',
+      desc: '同弧所对圆周角是圆心角的一半；拖动蓝点 B 观察',
+      build: function () {
+        view.scale = 64; view.cx = 0; view.cy = 0;
+        var O = tplPoint(0, 0, '#94a3b8');
+        var P = tplPoint(2, 0, '#94a3b8');
+        var c = addItem({ kind: 'circle', p1: O.id, p2: P.id, color: ACCENT });
+        var A = tplGlider(c, Math.PI, '#e2572b');
+        var C = tplGlider(c, 0.5, '#e2572b');
+        var B = tplGlider(c, 4.4, '#2f6bff');
+        tplSeg(A, B, '#94a3b8'); tplSeg(C, B, '#94a3b8');
+        tplSeg(A, O, '#94a3b8'); tplSeg(C, O, '#94a3b8');
+        tplAngle(A, B, C, '#c17f00');
+        tplAngle(A, O, C, '#0e9fa6');
+      }
+    },
+    {
+      id: 'ellipse-def', name: '椭圆的定义', tag: '选择性必修',
+      desc: '焦点 F₁、F₂ 与椭圆上动点 P：PF₁ + PF₂ = 2a',
+      build: function () {
+        view.scale = 58; view.cx = 0; view.cy = 0;
+        var C = tplPoint(0, 0, '#94a3b8');
+        var PA = tplPoint(3, 0, '#94a3b8');
+        var PB = tplPoint(0, 2, '#94a3b8');
+        var el = addItem({ kind: 'ellipse', p1: C.id, p2: PA.id, p3: PB.id, color: '#2f6bff' });
+        var cc = Math.sqrt(3 * 3 - 2 * 2);
+        var F1 = tplPoint(-cc, 0, '#e2572b');
+        var F2 = tplPoint(cc, 0, '#e2572b');
+        var P = tplGlider(el, 0.9, '#c17f00');
+        tplSeg(F1, P, '#e2572b'); tplSeg(F2, P, '#e2572b');
+        tplText(-2.6, 2.2, 'PF₁ + PF₂ = 2a；拖动橙点 P 观察', '#64748b', 13);
+      }
+    },
+    {
+      id: 'hyperbola', name: '双曲线（焦点 + 准线）', tag: '选择性必修',
+      desc: 'e > 1 的双曲线；在「函数 / 曲线」面板拖动 e 观察圆锥曲线变化',
+      build: function () {
+        view.scale = 44; view.cx = 0; view.cy = 0;
+        var F = tplPoint(2.4, 0, '#e2572b');
+        var D1 = tplPoint(1.2, -3.2, '#94a3b8'), D2 = tplPoint(1.2, 3.2, '#94a3b8');
+        var dir = tplSeg(D1, D2, '#94a3b8');
+        addItem({ kind: 'conic', focus: F.id, dir: dir.id, e: 1.5, color: '#2f6bff' });
+        tplText(-4.2, 2.8, 'e > 1：双曲线（焦点 + 准线）', '#64748b', 13);
+      }
+    },
+    {
+      id: 'parabola', name: '抛物线（焦点与准线）', tag: '选择性必修',
+      desc: 'e = 1 的抛物线；在面板拖动 e 实时变为椭圆 / 双曲线',
+      build: function () {
+        view.scale = 52; view.cx = 0; view.cy = 0;
+        var F = tplPoint(0.5, 1.4, '#e2572b');
+        var D1 = tplPoint(-3.2, -1, '#94a3b8'), D2 = tplPoint(3.2, -1, '#94a3b8');
+        var dir = tplSeg(D1, D2, '#94a3b8');
+        addItem({ kind: 'conic', focus: F.id, dir: dir.id, e: 1, color: '#2f6bff' });
+        tplText(-3.2, 2.7, 'e = 1：抛物线；在面板拖动 e 可变为椭圆 / 双曲线', '#64748b', 12);
+      }
+    }
+  ];
+  function renderTplLib() {
+    var list = $('#tlList'); if (!list) return;
+    list.textContent = '';
+    LESSON_TEMPLATES.forEach(function (tpl) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'tl-item'; b.dataset.tpl = tpl.id;
+      b.appendChild(el('i', null, tpl.tag));
+      b.appendChild(el('b', null, tpl.name));
+      b.appendChild(el('span', null, tpl.desc));
+      b.addEventListener('click', function () { insertTemplate(tpl); });
+      list.appendChild(b);
+    });
+  }
+  function openTplLib() {
+    closeToolMenu(); closeSceneMenu(); closeDisplayMenu(); closeStylePop();
+    renderTplLib();
+    var m = $('#tplLib'); if (m) m.hidden = false;
+  }
+  function closeTplLib() { var m = $('#tplLib'); if (m) m.hidden = true; }
+  function insertTemplate(tpl) {
+    saveActiveSceneData();
+    var sc = addScene(null, tpl.name);
+    view.cx = 0; view.cy = 0; view.scale = 60;
+    try { tpl.build(); } catch (err) { toast('模板生成出错：' + (err && err.message || err), 2400); }
+    computeAll(); refreshLoci();
+    hist = []; future = [];
+    renderFnList(); renderSeqList(); renderConicList(); renderXformList(); renderParamStrip();
+    updateEmpty(); updateDelBtn(); updateHistBtns();
+    saveActiveSceneData(); persist(); schedule();
+    closeTplLib();
+    toast('已按模板新建场景「' + sc.name + '」', 1900);
   }
 
   /* ============================== init & API ============================== */
@@ -4881,6 +5918,12 @@
         limits: scene.seqs.map(function (f) { return seqLimitFromTerms(computeSeqTerms(f, 600), 600); }),
         view: { cx: view.cx, cy: view.cy, scale: view.scale },
         selection: selection,
+        multiSel: multiSel.slice(),
+        selected: selectedIds(),
+        traced: Object.keys(traced),
+        traces: Object.keys(traces).map(function (k) { return { id: k, n: (traces[k] || []).length }; }),
+        pointAnims: Object.keys(pointAnims),
+        itemsDump: null,
         tool: tool,
         measures: showMeasures,
         labels: showLabels,
@@ -4900,6 +5943,7 @@
         curveLabels: showCurveLabels,
         paramAnims: Object.keys(paramAnims),
         params: scene.funcs.map(function (f) { return { id: f.id, expr: f.expr, params: f.params.map(function (p) { return { name: p.name, value: p.value, min: p.min, max: p.max }; }) }; }),
+        analysis: analysis && analysis.result ? { fnId: analysis.fnId, items: analysis.result.items.slice(), axis: analysis.result.axis } : null,
         fnBuilder: fnBuild ? {
           view: fnBuild.view,
           template: fnBuild.tpl ? fnBuild.tpl.id : null,
@@ -4925,7 +5969,10 @@
     setFnRetain: function (on) { fnRetainParams = !!on; var rt = $('#fbRetain'); if (rt) rt.classList.toggle('on', fnRetainParams); },
     addFunction: addFunction,
     addSequence: addSequence,
+    openTemplates: openTplLib,
+    insertTemplate: function (id) { for (var i = 0; i < LESSON_TEMPLATES.length; i++) if (LESSON_TEMPLATES[i].id === id) { insertTemplate(LESSON_TEMPLATES[i]); return true; } return false; },
     openFnTemplates: openFnBuilder,
+    analyze: function (expr) { var f = null; for (var i = 0; i < scene.funcs.length; i++) if (scene.funcs[i].expr === expr) { f = scene.funcs[i]; break; } if (f) toggleAnalysis(f.id); return !!f; },
     openHwPad: openHwPad,
     hwLatexToExpr: latexToExpr,
     setTool: setTool,
@@ -4943,6 +5990,6 @@
     toScreen: toScreen,
     toWorld: toWorld,
     dump: function () { return JSON.parse(JSON.stringify(scene.items)); },
-    setParam: function (expr, name, val) { var all = scene.funcs.concat(scene.seqs); for (var i = 0; i < all.length; i++) { if (all[i].expr === expr) { for (var k = 0; k < all[i].params.length; k++) { if (all[i].params[k].name === name) { all[i].params[k].value = val; syncParamUI(all[i], all[i].params[k]); } } if (all[i].kind === 'seq') updateSeqMeta(all[i]); computeAll(); refreshLoci(); schedule(); return true; } } return false; }
+    setParam: function (expr, name, val) { var all = scene.funcs.concat(scene.seqs); for (var i = 0; i < all.length; i++) { if (all[i].expr === expr) { for (var k = 0; k < all[i].params.length; k++) { if (all[i].params[k].name === name) { all[i].params[k].value = val; syncParamUI(all[i], all[i].params[k]); } } if (all[i].kind === 'seq') updateSeqMeta(all[i]); computeAll(); refreshLoci(); refreshAnalysis(); schedule(); return true; } } return false; }
   };
 })();

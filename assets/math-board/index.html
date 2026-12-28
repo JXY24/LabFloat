@@ -61,6 +61,7 @@
     <div id="sceneMenu" role="menu" hidden>
       <button type="button" id="sceneSave">保存场景文件（.json）</button>
       <button type="button" id="sceneOpen">打开场景文件…</button>
+      <button type="button" id="sceneTpl">从课例模板新建场景…</button>
       <button type="button" id="sceneDel" class="danger">删除当前场景</button>
     </div>
 
@@ -135,6 +136,19 @@
       <div id="psBody"></div>
     </div>
 
+    <div id="analysisBox" hidden>
+      <div class="an-head"><b id="anTitle">函数分析</b><button id="anClose" type="button" title="关闭分析">✕</button></div>
+      <div id="anBody"></div>
+    </div>
+
+    <div id="stylePop" role="dialog" aria-label="样式" hidden>
+      <div class="sp-row" data-row="lw"><span>线宽</span><button type="button" data-lw="2">细</button><button type="button" data-lw="3.5">中</button><button type="button" data-lw="5">粗</button></div>
+      <div class="sp-row" data-row="dash"><span>线型</span><button type="button" data-dash="0">实线</button><button type="button" data-dash="1">虚线</button></div>
+      <div class="sp-row" data-row="fill"><span>填充</span><button type="button" data-fill="1">填充</button><button type="button" data-fill="0">不填充</button></div>
+      <div class="sp-row" data-row="pd"><span>点径</span><button type="button" data-pd="1">小</button><button type="button" data-pd="1.5">中</button><button type="button" data-pd="2">大</button></div>
+      <div class="sp-row" id="spLabelRow"><span>标签</span><input id="spLabel" type="text" maxlength="4" placeholder="留空 = 自动字母" autocomplete="off" spellcheck="false"></div>
+    </div>
+
     <button id="viewReset" type="button" title="复位视图：回到原点、100% 缩放（移动工具下双击空白也可复位）">复位视图</button>
     <div id="toolMenu" role="menu" aria-label="更多工具" hidden></div>
 
@@ -188,6 +202,18 @@
         <div class="note">工具栏「变换」先定义变换（向量 / 对称轴 / 中心），再点要变换的点、线段、直线、圆、椭圆或多边形；生成的对象会随定义点与参数实时联动。</div>
       </div>
     </aside>
+  </div>
+</div>
+<div id="tplLib" role="dialog" aria-modal="true" aria-label="课例模板库" hidden>
+  <div class="tl-card">
+    <div class="tl-head">
+      <div>
+        <b>课例模板库</b>
+        <em>选一个模板即新建场景并插入可操作图形 / 函数（可继续拖动、改色、保存场景文件）</em>
+      </div>
+      <button id="tlClose" type="button" title="关闭">✕</button>
+    </div>
+    <div id="tlList" class="tl-list"></div>
   </div>
 </div>
 <div id="hwPad" role="dialog" aria-modal="true" aria-label="手写输入函数" hidden>
