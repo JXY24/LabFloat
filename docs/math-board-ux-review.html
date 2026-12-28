@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数学画板交互审查与优化方案 · LabFloat v1.4.0</title>
+<style>
+:root{
+  --bg:#f4f6fb;--card:#ffffff;--ink:#0f172a;--ink2:#475569;--ink3:#94a3b8;
+  --blue:#2f6bff;--blue-d:#1d4fd8;--blue-s:#eef4ff;--line:#e4e9f2;
+  --green:#0e9f6e;--green-s:#e8f8f1;--amber:#c77700;--amber-s:#fff5e6;
+  --red:#d94848;--red-s:#fff0ef;--violet:#6d4bd8;--violet-s:#f1edff;
+  --shadow:0 10px 30px rgba(15,23,42,.06);
+  --font:-apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --mono:"Cascadia Mono",Consolas,"SFMono-Regular",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.68;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1140px;margin:0 auto;padding:26px 20px 90px}
+a{color:var(--blue-d);text-decoration:none}
+code{font-family:var(--mono);font-size:12px;background:#f1f5fb;border:1px solid #e4eaf5;border-radius:6px;padding:1px 6px;color:#243b6b;white-space:nowrap}
+.hero{
+  position:relative;overflow:hidden;border-radius:26px;padding:34px 36px 30px;margin-bottom:20px;
+  background:
+    radial-gradient(900px 300px at 92% -10%, rgba(47,107,255,.16), transparent 60%),
+    radial-gradient(700px 260px at 0% 110%, rgba(109,75,216,.10), transparent 60%),
+    #fff;
+  border:1px solid rgba(255,255,255,.9);box-shadow:var(--shadow);
+}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--blue-d);background:var(--blue-s);padding:5px 11px;border-radius:999px}
+.hero h1{margin:14px 0 8px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:800}
+.hero p.lead{margin:0;max-width:860px;color:var(--ink2);font-size:15.5px;line-height:1.75}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:12px;font-weight:700;color:#334155;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.chip b{color:var(--blue-d)}
+.nav{position:sticky;top:0;z-index:40;margin:0 -20px 22px;padding:10px 20px;background:rgba(244,246,251,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(226,232,240,.8)}
+.nav-in{max-width:1100px;margin:0 auto;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.nav-in::-webkit-scrollbar{display:none}
+.nav a{flex:none;font-size:12.5px;font-weight:700;color:#4b5563;padding:6px 11px;border-radius:999px;white-space:nowrap}
+.nav a:hover{background:#fff;color:var(--blue-d);box-shadow:0 2px 8px rgba(15,23,42,.06)}
+section{margin-top:34px;scroll-margin-top:64px}
+.sec-h{display:flex;align-items:baseline;gap:12px;margin:0 0 14px}
+.sec-h .no{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--blue);background:var(--blue-s);border-radius:8px;padding:3px 8px}
+.sec-h h2{margin:0;font-size:23px;font-weight:800;letter-spacing:-.01em}
+.sec-h .hint{margin-left:auto;font-size:12px;color:var(--ink3)}
+.sub{font-size:15px;color:var(--ink2);margin:0 0 14px;max-width:900px}
+.card{background:var(--card);border:1px solid rgba(228,233,242,.9);border-radius:18px;padding:18px 20px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.callout{border-radius:18px;padding:16px 20px;background:linear-gradient(135deg,#f5f9ff,#fff);border:1px solid #dbe7ff;box-shadow:var(--shadow);margin-bottom:14px}
+.callout.warn{background:linear-gradient(135deg,#fffaf2,#fff);border-color:#f6e2bd}
+.callout b{color:var(--ink)}
+.callout p{margin:4px 0 0;color:var(--ink2)}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat .big{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.stat .cap{font-size:12px;color:var(--ink2);line-height:1.5}
+.stat .tag{font-size:11px;color:var(--ink3)}
+.score-row{display:grid;grid-template-columns:172px 1fr 44px;align-items:center;gap:12px;padding:7px 0}
+.score-row span{font-size:13px;font-weight:700;color:#334155}
+.bar{height:9px;border-radius:99px;background:#edf1f8;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7ea6ff,#2f6bff)}
+.bar i.low{background:linear-gradient(90deg,#ffb27a,#f08a3c)}
+.score-row b{text-align:right;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.b{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.b.ok{color:var(--green);background:var(--green-s)}
+.b.opt{color:var(--amber);background:var(--amber-s)}
+.b.gap{color:var(--red);background:var(--red-s)}
+.b.add{color:var(--violet);background:var(--violet-s)}
+.b.blue{color:var(--blue-d);background:var(--blue-s)}
+.tw{overflow:auto;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;min-width:820px}
+th{font-size:11.5px;letter-spacing:.04em;color:#64748b;text-align:left;background:#f8fafd;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;vertical-align:top;border-top:1px solid #eff3f9;font-size:13px;color:#334155}
+tr:first-child td{border-top:0}
+td.name{font-weight:800;color:var(--ink);white-space:nowrap}
+td .muted{display:block;color:var(--ink3);font-size:12px;margin-top:2px}
+td.num{text-align:center;font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}
+.task-table table{min-width:900px}
+.task-table td.s{color:var(--red);font-weight:800}
+.task-table td.t{color:var(--green);font-weight:800}
+.task-table td.means{color:#334155}
+.finding{display:flex;gap:12px}
+.finding .fno{flex:none;width:28px;height:28px;border-radius:9px;background:var(--blue);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800}
+.finding h4{margin:1px 0 4px;font-size:14.5px}
+.finding p{margin:0;color:var(--ink2);font-size:13px}
+.root{display:flex;flex-direction:column;gap:6px}
+.root .rt{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}
+.root .rt .rn{flex:none;font-family:var(--mono);font-size:11.5px;color:#fff;background:#334155;border-radius:6px;padding:1px 6px}
+.root p{margin:0;color:var(--ink2);font-size:13px}
+.root .ev{margin-top:2px;font-size:12px;color:#64748b;background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:0 8px 8px 0;padding:6px 10px}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;font-weight:700}
+.flow span{padding:3px 8px;border-radius:8px;background:#f1f5f9;color:#475569;border:1px solid #e6ecf5}
+.flow span.hot{background:var(--red-s);color:var(--red);border-color:#f7d2ce}
+.flow span.goal{background:var(--green-s);color:var(--green);border-color:#c5eedd}
+.flow i{font-style:normal;color:#94a3b8;font-size:11px}
+.taskcard{padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:#fff}
+.taskcard h4{margin:0 0 8px;font-size:13.5px}
+.taskcard .row{display:flex;gap:7px;align-items:flex-start;margin-top:6px}
+.taskcard .row .l{flex:none;width:34px;font-size:11px;font-weight:800;color:#94a3b8;padding-top:4px}
+.taskcard .save{margin-top:8px;font-size:12px;color:#64748b}
+.taskcard .save b{color:var(--green)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mini{font-size:12.5px;color:var(--ink2)}
+ul.clean{margin:6px 0 0;padding-left:18px}
+ul.clean li{margin:4px 0}
+ol.clean{margin:6px 0 0;padding-left:20px}
+ol.clean li{margin:5px 0}
+/* wireframe mock */
+.mock-wrap{display:grid;grid-template-columns:1.45fr .9fr;gap:16px;align-items:start}
+.mock{position:relative;height:446px;border-radius:18px;overflow:hidden;border:1px solid #dfe6f2;background:#fbfcff;box-shadow:var(--shadow)}
+.mock-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(47,107,255,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(47,107,255,.055) 1px,transparent 1px);background-size:26px 26px}
+.mock svg{position:absolute;inset:0;width:100%;height:100%}
+.mock-top{position:absolute;left:10px;right:10px;top:9px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:3}
+.mock-tabs{display:flex;gap:4px;align-items:center;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;padding:3px 6px;box-shadow:0 5px 14px rgba(15,23,42,.10);font-size:11px;font-weight:800;color:#475569}
+.mock-tabs b{color:var(--blue-d);background:var(--blue-s);padding:1px 7px;border-radius:999px}
+.mock-actions{display:flex;gap:4px}
+.pill{font-size:11px;font-weight:800;color:#475569;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;padding:4px 9px;box-shadow:0 4px 12px rgba(15,23,42,.08)}
+.pill.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.mock-bubble{position:absolute;left:50%;top:58px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:14px;padding:4px 6px;box-shadow:0 12px 28px rgba(15,23,42,.16);font-size:10.5px;font-weight:800;color:#334155;white-space:nowrap;z-index:4}
+.mock-bubble span{padding:3px 7px;border-radius:8px;background:#f5f8fd}
+.mock-bubble span.hl{background:var(--blue);color:#fff}
+.mock-curve{position:absolute;right:22px;top:138px;z-index:3;text-align:right}
+.clabel{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:700;color:#c2410c;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:2px 7px}
+.pstrip{display:flex;align-items:center;gap:6px;margin-top:6px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:11px;padding:5px 7px;box-shadow:0 8px 20px rgba(15,23,42,.12);font-family:var(--mono);font-size:10.5px;color:#334155}
+.pstrip .tr{width:70px;height:4px;border-radius:99px;background:#e5eaf4;position:relative}
+.pstrip .tr::after{content:"";position:absolute;left:38%;top:-3px;width:10px;height:10px;border-radius:50%;background:var(--blue)}
+.pstrip .play{background:var(--blue);color:#fff;border-radius:6px;padding:2px 6px;font-family:var(--font);font-weight:800}
+.mock-input{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);width:min(470px,calc(100% - 28px));display:flex;align-items:center;gap:6px;background:#fff;border:1.5px solid var(--blue);border-radius:13px;padding:5px 6px 5px 11px;box-shadow:0 12px 30px rgba(47,107,255,.18);z-index:4}
+.mock-input .yl{font-family:Georgia,serif;font-style:italic;font-weight:700;color:#1d4fd8;font-size:13px}
+.mock-input .typed{flex:1;font-family:var(--mono);font-size:11.5px;color:#0f172a;white-space:nowrap;overflow:hidden}
+.mock-input .caret{display:inline-block;width:1.5px;height:12px;background:var(--blue);vertical-align:-2px;margin-left:1px}
+.mock-input .go{background:var(--blue);color:#fff;font-size:10.5px;font-weight:800;border-radius:8px;padding:4px 8px}
+.mock-input .gh{font-size:10px;font-weight:800;color:#475569;background:#f1f5f9;border-radius:8px;padding:4px 6px}
+.mock-tools{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:16px;padding:4px 6px;box-shadow:0 10px 26px rgba(15,23,42,.14);z-index:4;white-space:nowrap}
+.mock-tools b{font-size:10.5px;color:#fff;background:var(--blue);border-radius:9px;padding:5px 8px}
+.mock-tools span{font-size:10.5px;font-weight:800;color:#334155;padding:4px 6px}
+.mock-tools i{width:1px;height:15px;background:#e2e8f0;display:inline-block;margin:0 2px}
+.mock-attr{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:30px;padding:6px 4px;border-radius:11px;background:rgba(255,255,255,.94);border:1px solid var(--line);box-shadow:0 8px 20px rgba(15,23,42,.10);text-align:center;font-size:10px;font-weight:800;color:#475569;z-index:3;line-height:1.5}
+.numdot{position:absolute;z-index:6;width:20px;height:20px;border-radius:50%;background:#0f172a;color:#fff;font-size:10.5px;font-weight:800;display:grid;place-items:center;box-shadow:0 3px 8px rgba(15,23,42,.28);border:2px solid #fff}
+.mock-legend{display:flex;flex-direction:column;gap:8px}
+.ml{display:flex;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.ml b.n{flex:none;width:20px;height:20px;border-radius:50%;background:#0f172a;color:#fff;display:grid;place-items:center;font-size:10.5px}
+.ml h5{margin:0 0 2px;font-size:12.5px}
+.ml p{margin:0;font-size:11.5px;color:var(--ink2);line-height:1.55}
+.spec{border:1px solid var(--line);border-radius:16px;background:#fff;padding:15px 17px;box-shadow:var(--shadow)}
+.spec h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.spec h3 .k{font-family:var(--mono);font-size:11px;color:var(--blue-d);background:var(--blue-s);border-radius:6px;padding:1px 6px}
+.spec p{margin:4px 0;color:var(--ink2);font-size:12.8px}
+.spec .rule{background:#f8fafd;border-radius:10px;padding:8px 10px;margin-top:7px;font-size:12px;color:#334155}
+.spec .rule b{color:var(--ink)}
+.phase{border:1px solid var(--line);border-radius:18px;background:#fff;overflow:hidden;box-shadow:var(--shadow)}
+.phase .ph{padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.phase .ph .tag{font-family:var(--mono);font-size:11px;font-weight:800;border-radius:8px;padding:3px 8px;background:var(--blue);color:#fff}
+.phase .ph.p0 .tag{background:#d94848}.phase .ph.p1 .tag{background:#c77700}.phase .ph.p2 .tag{background:#6d4bd8}
+.phase .ph b{font-size:14px}.phase .ph span{margin-left:auto;font-size:11.5px;color:var(--ink3)}
+.phase .pb{padding:10px 16px 14px}
+.phase ul{margin:0;padding-left:18px}
+.phase li{margin:6px 0;font-size:12.8px;color:#334155}
+.phase li b{color:var(--ink)}
+.matrix td:first-child{font-weight:800;color:var(--ink)}
+.badge-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.note{font-size:11.5px;color:var(--ink3);line-height:1.6;margin-top:8px}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi .card{padding:14px 16px}
+.kpi .v{font-size:26px;font-weight:800;letter-spacing:-.02em;color:var(--blue-d)}
+.kpi .l{font-size:11.5px;color:var(--ink2);margin-top:2px;line-height:1.45}
+footer{margin-top:42px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media(max-width:900px){
+  .g4,.g3{grid-template-columns:repeat(2,1fr)}
+  .mock-wrap{grid-template-columns:1fr}
+  .mock{height:420px}
+  .two{grid-template-columns:1fr}
+  .kpi{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:620px){
+  .hero{padding:24px 20px}.hero h1{font-size:30px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .score-row{grid-template-columns:130px 1fr 40px}
+  .sec-h .hint{display:none}
+  table{min-width:720px}
+  .mock{height:470px}
+}
+@media print{
+  body{background:#fff}.nav{display:none}.hero{box-shadow:none}
+  .card,.tw,.mock,.spec,.phase{box-shadow:none}
+  section{break-inside:avoid-page}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <span class="kicker">UX AUDIT &amp; REDESIGN PROPOSAL</span>
+  <h1>数学画板交互审查与优化方案</h1>
+  <p class="lead">从真实课堂操作出发，逐项审查 LabFloat 数学画板现有功能，并与<strong>几何画板</strong>的“对象 / 构造 / 变换”范式、<strong>希沃白板</strong>的“拖拽即绘制 + 白板化交互”对照，给出一套可落地的交互重构方案。</p>
+  <div class="chips">
+    <span class="chip">审查基线：<b>LabFloat v1.4.0</b>（数学画板组件）</span>
+    <span class="chip">日期：<b>2026-12-28</b></span>
+    <span class="chip">审查对象：<b>assets/math-board/</b>（index.html / board.js / style.css）</span>
+    <span class="chip">方法：<b>代码走查 + 既有自动化实测 + 公开资料对标</b></span>
+    <span class="chip">交付：<b>方案文档（未改应用代码）</b></span>
+  </div>
+</header>
+
+<nav class="nav" aria-label="目录">
+  <div class="nav-in">
+    <a href="#s1">01 结论与评分</a>
+    <a href="#s2">02 全功能盘点</a>
+    <a href="#s3">03 根因诊断</a>
+    <a href="#s4">04 任务步数对照</a>
+    <a href="#s5">05 对标借鉴</a>
+    <a href="#s6">06 目标架构</a>
+    <a href="#s7">07 方案清单</a>
+    <a href="#s8">08 交互规格</a>
+    <a href="#s9">09 路线图</a>
+    <a href="#s10">10 技术落地</a>
+    <a href="#s11">11 风险与验收</a>
+  </div>
+</nav>
+
+<div class="callout">
+  <b>核心结论：功能覆盖已接近“简化版几何画板”，瓶颈不在“有没有”，而在“最短路径”。</b>
+  <p>当前交互仍是<strong>“先选工具 → 再分步点击”</strong>的工具箱模式：核心工具藏在「更多」里、图形只能逐点构造、选中后只能改色不能整体拖动/改样式；函数输入虽然已有表达式 / 模板九宫格 / 手写三条通道，但入口在右侧抽屉中且<strong>模板生成的是常量、没有参数滑块</strong>，与“拖 a 看开口变化”的课堂刚需相反。建议从“工具箱”转向<strong>对象优先 + 上下文操作 + 直接操纵 + 智能派生</strong>，分 P0 / P1 / P2 三阶段实施；预计高频任务操作步数下降 <strong>50%–75%</strong>。</p>
+</div>
+
+<!-- 01 -->
+<section id="s1">
+  <div class="sec-h"><span class="no">01</span><h2>审查结论与评分</h2><span class="hint">专家评分，非教师样本调研</span></div>
+  <div class="grid g2">
+    <div class="card">
+      <div style="font-weight:800;margin-bottom:8px">课堂场景能力评分（满分 5）</div>
+      <div class="score-row"><span>几何构造完整度</span><div class="bar"><i style="width:82%"></i></div><b>4.1</b></div>
+      <div class="score-row"><span>函数与数列能力</span><div class="bar"><i style="width:76%"></i></div><b>3.8</b></div>
+      <div class="score-row"><span>输入便捷性</span><div class="bar"><i style="width:72%"></i></div><b>3.6</b></div>
+      <div class="score-row"><span>场景复用与资产</span><div class="bar"><i style="width:68%"></i></div><b>3.4</b></div>
+      <div class="score-row"><span>直接操纵与触控效率</span><div class="bar"><i class="low" style="width:52%"></i></div><b>2.6</b></div>
+      <div class="score-row"><span>工具发现与学习成本</span><div class="bar"><i class="low" style="width:48%"></i></div><b>2.4</b></div>
+      <div class="score-row"><span>属性与样式精细控制</span><div class="bar"><i class="low" style="width:40%"></i></div><b>2.0</b></div>
+      <div class="note">评分依据：代码走查（<code>handleTap()</code>、<code>pointerdown</code>、<code>itemCard()</code>、<code>FN_TEMPLATES</code> 等）+ 既有 10 套 Electron 实测脚本通过情况 + 对几何画板 / 希沃白板公开资料的对标。分数用于排序问题，不是标准化量表。</div>
+    </div>
+    <div class="grid" style="gap:10px">
+      <div class="card finding"><div class="fno">1</div><div><h4>不缺功能，缺“最短路径”</h4><p>画板已有 30+ 能力：手绘规整、动态几何、轨迹、圆锥曲线、变换、3D、批注、多选题场景、手写识别；但最常用的“画一个带标注的三角形”反而要 15–20 步并多次切换工具。</p></div></div>
+      <div class="card finding"><div class="fno">2</div><div><h4>构造是“单件手工作坊”，缺自动派生与批量</h4><p>交点必须手动选两个对象逐个求（双交点是 8 步）；新画的线与已有圆相交不会自动出现交点；三角形三中线要重复 3 次中点 + 3 次连线；绘制后对象之间没有“自动约束/自动吸附”。</p></div></div>
+      <div class="card finding"><div class="fno">3</div><div><h4>选中只能改色 / 删除，不能整体操纵</h4><p>拖动仅支持自由点、glider 与曲线点（<code>pointerdown</code> 中条件限制），线段、圆、多边形、椭圆都无法整体拖动；且是单选，没有框选、多选、复制粘贴、图层与属性面板。</p></div></div>
+      <div class="card finding"><div class="fno">4</div><div><h4>函数输入三条通道很强，但工作流割裂</h4><p>抽屉占右侧 318px 遮住图像；无实时预览；模板九宫格与手写都生成具体数值，不会留下 a/h/k 滑块；参数滑块固定 ±5、藏在面板卡片里、无动画与范围编辑；图上看不到函数名，也没有交点/零点/顶点分析。</p></div></div>
+      <div class="card finding"><div class="fno">5</div><div><h4>发现性与课堂资产不足</h4><p>主栏 8 个工具 + 10 个次级工具收在「更多 ▾」；顶部 9 个文字按钮 + 场景条 + 模式条在小窗口下拥挤甚至重叠；没有课例模板库（单位圆、二次函数族、三中线…）、参数动画、追踪轨迹与首次引导。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 -->
+<section id="s2">
+  <div class="sec-h"><span class="no">02</span><h2>全功能盘点（逐模块审查）</h2><span class="hint">图例：✅ 保留 ｜ ⚠️ 优化 ｜ ⛔ 缺口 / 重构</span></div>
+  <p class="sub">按用户可见模块拆为四组：画布与视图、绘制与构造、函数与数列、对象与状态。每项均对照当前实现给出判定与最小改动方向。</p>
+
+  <div class="tw" style="margin-bottom:14px">
+    <table>
+      <thead><tr><th style="width:150px">模块 / 功能</th><th style="width:36%">现状（代码行为）</th><th>课堂使用中的短板</th><th style="width:112px">判定</th></tr></thead>
+      <tbody>
+        <tr><td class="name">画布平移 / 缩放</td><td>移动工具下拖动空白平移；双指捏合缩放 + 平移；滚轮缩放；其他工具下单指拖空白不能平移。</td><td>画到一半要挪画布必须切回「移动」或双指；单指/鼠标操作不连贯。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">复位视图</td><td>右下「复位视图」按钮；移动工具双击空白复位。</td><td>可用；与「复位到适应内容」有差距（放大局部后没有 fit 到全部对象）。</td><td><span class="b ok">✅ 保留</span></td></tr>
+        <tr><td class="name">场景页签 / 文件</td><td>左上场景条：＋、✎ 重命名、文件 ▾（保存 / 打开 .json / 删除），各场景独立保存全部内容；整库备份含 <code>math-board.json</code>。</td><td>纯文本页签、不能复制/排序/拖拽；无缩略图；没有内置课例可直接套用；页签在窄宽度会与顶部模式条争空间。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">投影 / 字母 / 标注 / 导出</td><td>右上 4 个常驻按钮：投影大字号（记忆）、点字母 A/B/C（记忆）、全局标注、导出 2x PNG（宿主保存框）。</td><td>功能好用，但全部与「函数 / 曲线」平铺在顶栏；「标注」是一刀切全局开关，不能只标注某些对象。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tw" style="margin-bottom:14px">
+    <table>
+      <thead><tr><th style="width:150px">模块 / 功能</th><th style="width:36%">现状（代码行为）</th><th>课堂使用中的短板</th><th style="width:112px">判定</th></tr></thead>
+      <tbody>
+        <tr><td class="name">手绘规整</td><td>画圆/椭圆/线段/矩形/正方形/三角形/5–7 边形，抬笔自动识别且保持大小、方向；失败保留笔迹。</td><td>单笔单图形；不能“圈选已有笔迹再识别”或一次识别多个图形；无“形状笔”连续画标准图形（希沃式拖拽）。</td><td><span class="b ok">✅ 保留</span></td></tr>
+        <tr><td class="name">橡皮擦</td><td>按住拖动整对象 / 整笔擦除，支持撤销。</td><td>无“只擦某一段/刷新辅助线”；选中后 Delete 已有。</td><td><span class="b ok">✅ 保留</span></td></tr>
+        <tr><td class="name">点 / 点吸附</td><td>点空白建自由点；点在线、线段、圆、椭圆上建 glider；点函数曲线建曲线点。命中半径 18px（触控 24px）。</td><td>只吸附已有“点”，不吸附交点；无网格吸附、无坐标输入、无轴上点约束；点在多边形边上不能滑。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">线段 / 直线</td><td>依次点两个点，空白处自动建点；无拖拽创建、无水平/垂直/角度约束、无长度输入。</td><td>要画一条水平线段需靠手感；精确长度/角度只能事后拖动碰运气；端点不会自动落在刚生成的交点上。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">圆 / 椭圆</td><td>圆：先点圆心再点圆上一点（2 次）；椭圆仅能手绘识别；椭圆由圆心 + 长轴端点 + 共轭顶点定义。</td><td>无拖拽一次生成圆/椭圆；无「圆心+半径数值」输入；椭圆不能拖外框创建。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">多边形</td><td>逐点点击 ≥3 点后点回起点（28px 内）闭合；显示面积标注；边不是独立对象。</td><td>不能拖拽生成三角形/矩形/正多边形；多边形内角/边长不能直接测量；不能拖整块；没有“正 n 边形”。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">中点</td><td>隐藏于「更多」；点线段一次出中点，或点两点。</td><td>三角形三边中点要执行 3 次；不能由选中三角形一键生成；没有批量构造。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">交点</td><td>隐藏于「更多」；依次点两个对象，按落点生成一个交点；双交点要重复操作。</td><td>两圆/线圆两个交点需 8 步；绘制新线穿过已有图形不会自动标交点；无“全部交点”。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+        <tr><td class="name">垂线 / 平行线</td><td>隐藏于「更多」；先点线或线段，再点点（空白自动建点）。</td><td>两步 + 入口隐藏；不自动生成垂足；没有角平分线、垂直平分线、切线等常用构造。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">角度测量</td><td>隐藏于「更多」；依次点边点、顶点、边点（3 次选择）；自动画弧，接近 90° 自动直角方块。</td><td>不能选两条边/一个多边形批量生成三个内角；与“测量长度”入口分散；测量值不是独立可拖动对象。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">关系标记</td><td>隐藏于「更多」；顶部切换 等长/平行 后点线段或直线，循环 1→2→取消；不支持多边形边。</td><td>顶部横条 + 工具双重状态；无法批量标记；不能给角加等角弧、不能移动标记位置。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">文字批注</td><td>隐藏于「更多」；点画布输入文字，Enter 确定，可拖动、改色、删除、双击续写。</td><td>字号不可调（只随全局投影放大）、无文字背景/对齐、不能插入数学公式（如 △ABC、∠B=90° 只能凑字符）。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">轨迹</td><td>隐藏于「更多」；先要有派生点与驱动 glider（或曲线点），再先点动点 Q、后点驱动点。</td><td>前置构造多（典型 8–10 步）；不会自动判断驱动点；没有“追迹”（拖动时留痕）与“动画点”按钮。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+        <tr><td class="name">圆锥曲线</td><td>隐藏于「更多」；先点焦点（空白新建），再点准线（直线/线段）；右侧面板拖 e 切换椭圆/抛物线/双曲线。</td><td>概念入口与高中教学顺序不完全一致（先焦点准线后调 e）；面板外没有可见类型/参数；无标准方程输入（如 <code>x²/4+y²/3=1</code>）。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+        <tr><td class="name">变换</td><td>隐藏于「更多」；先选变换类型条（平移/轴对称/旋转/位似），定义参考（向量两端点 / 轴 / 中心 + 角度或 k），再点目标对象，Esc 结束；面板卡片可改 θ / k。</td><td>路径过长（典型 7–9 步）；有的变换要先造中心/轴再回来；不能先选对象再变换；没有实时预览；结果样式沿用源对象、需再改色。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+        <tr><td class="name">3D 视图</td><td>正方体 / 正四面体 / 圆柱 / 圆锥 / 球，自动旋转、拖动、双指缩放、双击复位。</td><td>展示型功能，不能与 2D 构造联动；无棱长/角度/展开图/截面（高中立体几何需要）；仍可用，但不是当前痛点重点。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid g2">
+    <div class="tw">
+      <table style="min-width:520px">
+        <thead><tr><th style="width:120px">函数 / 数列</th><th>现状与短板</th><th style="width:86px">判定</th></tr></thead>
+        <tbody>
+          <tr><td class="name">表达式输入 + chips</td><td>面板输入框 + 6 个快捷芯片（把文本填入输入框）；点击「添加」才作图；无实时预览；输入错误只在 toast 提示。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+          <tr><td class="name">模板九宫格</td><td>12 个模板，点槽位 → LCD → 九宫格数字 / ± / 小数；校验卡住非法参数；<strong>生成的是数值常量</strong>，不留 a/h/k 参数。</td><td><span class="b opt">⚠️ 优化</span></td></tr>
+          <tr><td class="name">手写识别</td><td>本地离线 CoMER；鼠标/触控写公式，停笔 1.1s 自动识别并转表达式；支持分数、幂、三角、对数底等；原始 LaTeX 可见。</td><td><span class="b ok">✅ 保留</span></td></tr>
+          <tr><td class="name">参数滑块</td><td>手动输入含字母表达式后，卡片内生成滑块（固定 −5…5，步长 0.1，高 22px），范围不可改；无步进按钮、无数值输入、无播放动画。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+          <tr><td class="name">曲线上的点</td><td>「点」工具点函数曲线生成可滑动点；删函数级联清除。</td><td><span class="b ok">✅ 保留</span></td></tr>
+          <tr><td class="name">数列 / 递推 / 极限</td><td>点列、前 5 项、递推数列（初值可改并入撤销）、收敛自动极限线与标签；卡片同面板。</td><td><span class="b ok">✅ 保留</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tw">
+      <table style="min-width:520px">
+        <thead><tr><th style="width:120px">对象与状态</th><th>现状与短板</th><th style="width:86px">判定</th></tr></thead>
+        <tbody>
+          <tr><td class="name">选择 / 命中</td><td>只能单选（<code>selection</code> 为单个 id）；点选优先点再图形；重叠对象无循环选择；无框选。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+          <tr><td class="name">调色板</td><td>选中后对象旁 6 色 palette + 删除；不能自定义颜色、线宽、线型、填充透明度；色点 28px（触控 34px）。</td><td><span class="b gap">⛔ 重构</span></td></tr>
+          <tr><td class="name">删除 / 清空</td><td>选中删除、橡皮擦、清空需二次确认（2.6s）且 toast 4.5s 可撤销；级联删除。</td><td><span class="b ok">✅ 保留</span></td></tr>
+          <tr><td class="name">撤销 / 重做 / 自动保存</td><td>60 步历史；场景 / 函数 / 文本 / 变换 / 初值均可撤销；localStorage 自动保存，刷新后恢复场景。</td><td><span class="b ok">✅ 保留</span></td></tr>
+          <tr><td class="name">锁定 / 复制 / 粘贴</td><td>无对象锁定、无复制粘贴、无创建副本、无图层排序；误触后只能撤销或拖回。</td><td><span class="b gap">⛔ 缺口</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 03 -->
+<section id="s3">
+  <div class="sec-h"><span class="no">03</span><h2>七大根因诊断</h2><span class="hint">为什么“功能不少，却处处费劲”</span></div>
+  <div class="grid g2">
+    <div class="card root">
+      <div class="rt"><span class="rn">R1</span>工具优先（mode-first）导致认知与切换成本</div>
+      <p>所有操作都先选工具，<code>handleTap()</code> 按 18 个 tool 名称分支；工具间上下文不共享（<code>setTool()</code> 会清空 <code>pending</code>）。10 个构造/变换工具藏在「更多」里，顶部还要再选子模式（垂线/平行、变换四类、标记两类）。</p>
+      <div class="ev">证据：主栏 8 工具 + 3D + 更多 ▾；<code>TOOL_MENU</code> 10 项；变换窗口顶端还有 4 个模式按钮；标记工具顶端另有 2 个模式。完成一次“中点 + 连线”至少切换 2 次工具。</div>
+    </div>
+    <div class="card root">
+      <div class="rt"><span class="rn">R2</span>缺少自动派生与批量构造</div>
+      <p>交点只在显式「交点」工具选中两个对象后生成一个；新画直线穿过圆、两个圆相交时不会自动出现交点标记；中点/垂线/角平分线等构造要逐个执行，不能由选中的图形批量推导。</p>
+      <div class="ev">证据：<code>intersectObjects()</code> 仅在 handleTap 的 intersect 分支调用；<code>pickOrCreatePoint()</code> 只查 <code>hitPoint()</code>；没有角平分线 / 垂直平分线 / 切线 / 正多边形工具。</div>
+    </div>
+    <div class="card root">
+      <div class="rt"><span class="rn">R3</span>直接操纵弱：只能拖自由点，不能拖“图形”</div>
+      <p>移动模式下 <code>pointerdown</code> 只对 <code>!p.dep || p.dep==='glider' || p.dep==='curve'</code> 的点与文字启动拖动；线段、直线、圆、椭圆、多边形、角度、轨迹都无法整体拖动。选择是单个 id，没有框选 / 多选 / 复制 / 图层。</p>
+      <div class="ev">证据：移动模式下拖动圆心会让圆变形（半径点不跟随），要平移整个圆必须先后拖两个点；多边形移动只能逐顶点拖或重画。</div>
+    </div>
+    <div class="card root">
+      <div class="rt"><span class="rn">R4</span>属性 / 样式编辑近乎空白</div>
+      <p>选中对象后只有 6 个色点与删除。没有线宽、虚线、填充、透明度、点大小、标签改名/隐藏/拖动、锁定/显示隐藏（仅函数与点字母全局）。</p>
+      <div class="ev">证据：<code>palette</code> 由 6 个 <code>COLORS</code> 与删除按钮组成，无其他属性入口；投影模式只是全局放大，不能对单个对象放大字号。</div>
+    </div>
+    <div class="card root">
+      <div class="rt"><span class="rn">R5</span>函数工作流与画布割裂，且“便捷输入”与“动态演示”相反</div>
+      <p>右侧 318px 抽屉盖住画布右侧；输入无实时预览；<strong>模板九宫格生成 <code>-2(x - 2.5)^2 - 3</code> 这样的常量表达式</strong>，不生成参数；动态演示必须改用含字母的表达式手动输入或芯片，再回到面板里滑 ±5 的滑块。图上无函数名/参数值，也没有零点/顶点/交点等分析。</p>
+      <div class="ev">证据：<code>FN_TEMPLATES.build(v)</code> 把数值代入生成常量；<code>itemCard()</code> 参数滑块仅存在于右侧面板卡片；<code>addFunction()</code> 无 preview 阶段；曲线绘制 <code>drawFunctionLine()</code> 不画标签。</div>
+    </div>
+    <div class="card root">
+      <div class="rt"><span class="rn">R6</span>入口层级深、术语不透明、提示分散</div>
+      <p>圆锥曲线要先理解“焦点 + 准线”，轨迹要先理解“派生点 + 驱动点”，变换要先定义变换再点目标，术语和顺序对非技术教师不直观；顶部 9 个文字按钮平铺、场景条 + 模式条 + toast 叠加；首次进入没有 3 步上手示例。</p>
+      <div class="ev">证据：顶栏 9 个按钮在 560–720px 宽度需要压缩；<code>#sceneTabs</code> 与 <code>#xformBar</code> / <code>#markBar</code> 都位于 top:12px（前者左侧最多 46vw，后者居中最大 calc(100%−240px)），窄屏存在重叠风险；空状态仅一句话，无场景模板。</div>
+    </div>
+    <div class="card root" style="grid-column:1/-1">
+      <div class="rt"><span class="rn">R7</span>课堂演示与备课资产缺失，导致教师仍要回到几何画板 / 希沃</div>
+      <p>缺少参数动画（播放 a 变化）、点追踪（拖动留痕）、动画按钮（点沿线匀速运动）、测量值参与计算、课例模板库（单位圆、三中线、勾股定理、椭圆定义…）、场景缩略图、自定义工具（录一段构造复用）。这些恰是几何画板与希沃白板数学工具的核心吸引力，也是公开资料中长期被强调的能力。</p>
+      <div class="ev">证据：现有 <code>scenesDoc</code> 只有文本页签；<code>fnBuilder</code> 12 个模板只用于生成单个函数；无 <code>requestAnimationFrame</code> 驱动的参数/点动画（除 3D 自动旋转与手绘形变动画）。</div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 -->
+<section id="s4">
+  <div class="sec-h"><span class="no">04</span><h2>典型教学任务：操作步数对照</h2><span class="hint">一次点击 / 点按 / 拖动 = 1 步；不计键盘逐键</span></div>
+  <p class="sub">下表按当前代码实现的最顺路径估算（未计寻找入口的犹豫成本）；目标列是采用第 06–08 节方案后的预期操作。可见“步骤爆炸”集中在<strong>批量构造、整体操纵、函数动态参数</strong>三类任务。</p>
+  <div class="tw task-table">
+    <table>
+      <thead><tr><th style="width:210px">典型任务（高中课堂）</th><th style="width:32%">现状最少路径（估算）</th><th style="width:70px">现状步数</th><th style="width:88px">目标步数</th><th>关键省步手段</th></tr></thead>
+      <tbody>
+        <tr><td class="name">① 画一个圆，再整体平移、修改半径</td><td class="means">圆工具（1）→ 圆心（1）→ 圆上点（1）；改半径拖圆上点；整体平移须分别拖圆心与圆上点（拖圆心会改变半径）</td><td class="num s">4–6</td><td class="num t">2</td><td class="means">拖拽一次成圆；选中气泡内直接改半径数值；拖圆体整圆平移</td></tr>
+        <tr><td class="name">② 画三角形并标注三边长度、三个内角</td><td class="means">多边形（1）+3 顶点+闭合=5（但边不可测）；若用 3 条线段≈7；角度工具（2）+3 角×3 点=9；还需开标注</td><td class="num s">15–20</td><td class="num t">2–3</td><td class="means">拖拽/手写识别出三角形 → 选中 → 气泡一键“标注边角”，批量生成边长、内角、直角/等长标记</td></tr>
+        <tr><td class="name">③ 作三角形三边中点并连三条中线</td><td class="means">中点工具（2）+3 边=5；线段工具（1）+3 条×2 点=6</td><td class="num s">约 12</td><td class="num t">2</td><td class="means">选中三角形 → 气泡「中线」自动生成 3 中点 + 3 中线；中位线 / 三边中点同理</td></tr>
+        <tr><td class="name">④ 过直线外一点作垂线并得到垂足</td><td class="means">点工具+点=2 → 更多→垂线=2 → 点线=1 → 点点=1；再用更多→交点=2 + 两点=2 求垂足</td><td class="num s">约 10</td><td class="num t">3</td><td class="means">依次点“点、线”选中 → 气泡「垂线」自动附带垂足；或画线时吸附</td></tr>
+        <tr><td class="name">⑤ 求两圆（或线圆）的两个交点</td><td class="means">每交点：更多→交点（2）+点两对象（2）=4；两个交点 8</td><td class="num s">4 / 8</td><td class="num t">0–1</td><td class="means">相交对象自动显示交点；点一下实体化为可拖动点</td></tr>
+        <tr><td class="name">⑥ 线段中点的运动轨迹</td><td class="means">点 glider（点工具 1+点边 1）→ 中点（2+1）→ 更多→轨迹（2）+点中点 1+点驱动 1；前提还得有线段</td><td class="num s">8–10</td><td class="num t">2</td><td class="means">选中中点 Q → 气泡「轨迹」自动识别 glider 祖先；或对 Q 开「追踪」直接拖驱动点留痕</td></tr>
+        <tr><td class="name">⑦ 二次函数 a(x−h)²+k 拖动 a 看开口</td><td class="means">模板九宫格：面板(1)+模板输入(1)+选模板(1)+填 3 槽(约 8 键/次)+生成(1) → 无滑块；正确路径须手输字母式：面板+输入+添加+找滑块拖动</td><td class="num s">8–10</td><td class="num t">3</td><td class="means">模板直接生成带 a/h/k 的“可调函数”，画布内出现参数条（滑块 + ± + 播放）</td></tr>
+        <tr><td class="name">⑧ 输入 y = 2x + 1 并快速出图</td><td class="means">函数/曲线（1）→ 点输入框 → 键入 → 添加（1）→ 关面板（1）；无实时预览</td><td class="num s">4–5</td><td class="num t">1–2</td><td class="means">底部常驻 <code>y =</code> 输入条：键入时实时预览、Enter 即加；模板/手写入口并入</td></tr>
+        <tr><td class="name">⑨ 将三角形绕点 O 旋转 90°</td><td class="means">造 O/轴 → 更多→变换=2 → 选旋转模式=1 → 点中心/轴=1–2 → 点三角形=1 → Esc=1；改角度还要开面板找卡片</td><td class="num s">7–9</td><td class="num t">3</td><td class="means">先选三角形 → 气泡「旋转」→ 点/选 O → 拖角度环或 90° 预设 → 实时半透明预览确认</td></tr>
+        <tr><td class="name">⑩ 求二次函数零点与顶点</td><td class="means">无此功能，只能点曲线加点估计；或开面板看滑块猜</td><td class="num s">不支持</td><td class="num t">1</td><td class="means">函数卡片「分析」：解析 + 数值求根，图上标出零点/顶点/对称轴</td></tr>
+        <tr><td class="name">⑪ 改线宽 / 虚线 / 标签名 / 锁定对象</td><td class="means">仅颜色 2 步（选中 + 色点）；其余均不支持；标签只能全局显隐</td><td class="num s">不支持</td><td class="num t">2</td><td class="means">对象气泡 → 样式；或按需属性抽屉统一改；多选可批量</td></tr>
+        <tr><td class="name">⑫ 一次删除 / 移动多个对象</td><td class="means">逐个选中 + 拖动 / Delete</td><td class="num s">n×2</td><td class="num t">2</td><td class="means">框选 / Shift 多选 → 整组拖动或删除；对象列表辅助选重叠对象</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn" style="margin-top:14px">
+    <b>最值得优先纠正的“反向体验”：</b>
+    <p>刚做好的「模板输入 · 数字九宫格」确实解决了“不会打公式”的问题，但它把参数直接替换成数字（例如 <code>−2(x − 2.5)² − 3</code>）。中学课堂高频场景是“保持 a、h、k 可调，让 a 连续变化观察开口”。于是教师必须绕开模板，手工输入字母表达式再回右侧面板拖一个 ±5 的小滑块——便捷输入和动态演示成了两条相反的路。这一处不修，其他输入优化都会被抵消。</p>
+  </div>
+</section>
+
+<!-- 05 -->
+<section id="s5">
+  <div class="sec-h"><span class="no">05</span><h2>对标借鉴：几何画板 × 希沃白板</h2><span class="hint">只借鉴交互范式，不搬运整套软件</span></div>
+  <p class="sub">说明：以下对标参考了公开教程与官方/第三方公开资料（见文末参考资料）。不同版本的具体入口可能略有差异，这里抽取的是稳定的交互范式，而非逐项复刻功能。</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:130px">维度</th><th style="width:24%">几何画板（GSP）的可借鉴做法</th><th style="width:24%">希沃白板数学工具 / 数学画板的做法</th><th style="width:20%">本画板现状</th><th>迁移到本画板的设计</th></tr></thead>
+      <tbody>
+        <tr><td class="name">创建图形</td><td>工具选中后在画布拖/点构造；选择箭头可操作整个对象；构造菜单按“当前选中的对象”动态给出可用命令。</td><td>公开教程描述其几何工具“选择工具后拖拽即可绘制”三角形/矩形/圆/多边形；选中后可拖拽顶点实时更新；属性面板可输入精确角度和长度。</td><td>所有形状都要逐点点击；无拖拽创建；无精确数值输入面板。</td><td>「形状组」支持拖拽一次成形（圆/椭圆/矩形/正方形/三角/正 n 边形）；生成后对象气泡直接输入半径/边长/角度。</td></tr>
+        <tr><td class="name">对象与属性</td><td>选择工具可拖动自由对象与整体；右键菜单含“属性 / 隐藏 / 显示标签 / 追踪 / 动画”；可选择父对象、子对象。</td><td>选中后改样式/位置；锁定、组合（Ctrl+G）、对齐等通用白板操作；数学画板强调“参数可自由改变”。</td><td>只能拖自由点/文字；无整体拖动、无多选、无属性；仅 6 色。</td><td>选对象 → 就近气泡 + 「属性」抽屉；整对象拖动（自由点随动）；锁定/复制粘贴/图层；多选批量改样式。</td></tr>
+        <tr><td class="name">测量与标注</td><td>Measure 菜单把长度、角度、面积、坐标变成画布上的独立测量值；测量值可拖动显示并可参与计算。</td><td>点角两边自动显示度数；选中两点显示距离；坐标系可标注坐标；要求精确时可配合属性面板输入。</td><td>仅选中徽章 / 全局标注开关；角度要 3 点；测量不是对象，不可单独安排。</td><td>测量对象化：选边/两点→长度，选两边或三点/多边形→角度；选中三角形一键“标注边角”；测量标签可拖动并（可选）参与简单计算。</td></tr>
+        <tr><td class="name">参数与动态</td><td>参数滑块放在画布上；动画按钮（点沿路径运动、参数连续变化）；轨迹 Locus + 追踪 Trace + 清除轨迹；测量值驱动坐标点。</td><td>数学画板定位为“可自由改变参数值，展示动点连续变化、数形结合”；资源含动画、轨迹、隐函数、勾股定理等课例；AI 函数画板可在右侧调节演示效果。</td><td>参数滑块只在面板内，±5/0.1 固定；无动画按钮、无轨迹追踪、无函数分析、无课例库。</td><td>图内参数条（滑块 + ± + 数值框 + 范围 + 播放）；“追踪”开关让任意可拖动点留痕；“动画点”按钮；课例模板库按知识点组织。</td></tr>
+        <tr><td class="name">轨迹与变换</td><td>选中动点与驱动点 → Construct → Locus；选中点 → Display → Trace；变换用“标记中心/镜面 + 变换菜单”，或自定义变换；可创建动画按钮。</td><td>数学画板课例强调图形动态变化；立体几何可拖拽生成、旋转、展开；智能板书可圈选笔迹识别为图形 / 函数。</td><td>轨迹需先造派生点再选两点；变换先定义变换再点目标；无拖动留痕。</td><td>轨迹工具自动识别唯一 glider 驱动点；轨迹/追踪一键切换；变换改为“选对象 → 点变换 → 选/拖参考 → 实时预览 → 确认”。</td></tr>
+        <tr><td class="name">输入与识别</td><td>支持参数化对象与公式计算（数据 → 计算）；函数输入靠 Plot / 新建函数，参数在画布上联动。</td><td>“智能板书”按住或圈选笔迹，自动识别生成形状 / 函数；函数输入与画板内参数调节结合；资源按学段/知识点检索。</td><td>三条函数输入通道已较强（手写离线识别是亮点）；但入口在抽屉、模板无参数、没有多图形圈选识别。</td><td>保留并前置三条输入：底部 <code>y=</code> 实时常驻 + 模板（可调参数模式）+ 手写浮层；后续 P2 扩展“圈选/连续笔迹 → 形状或函数”。</td></tr>
+        <tr><td class="name">工具布局与白板化</td><td>左侧竖向工具栏 + 顶部菜单（Construct / Transform / Measure / Display）；可自定义工具集。</td><td>白板底部/侧边大按钮工具；学科工具可自定义显示（无关工具收进二级）；常用笔/橡皮/选择一键可达；对象可拖拽、可组合。</td><td>底部单行工具 8+2 个；10 个工具藏「更多」；顶部 9 个文字按钮拥挤。</td><td>按使用频率重组：底部核心=选择/笔/橡皮/形状/构造/测量，顶部只留场景、撤销、显示与更多；触控 ≥44–48px，窄屏自动收纳并可自定义。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 06 -->
+<section id="s6">
+  <div class="sec-h"><span class="no">06</span><h2>目标交互架构：从工具箱到“对象上下文 + 直接操纵”</h2><span class="hint">设计总览</span></div>
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="card"><span class="b blue">原则 1</span><h4 style="margin:8px 0 4px">对象优先，工具退后</h4><p class="mini">先选对象（或直接拖动对象），画板自动给出该对象“下一步能做什么”的 4–6 个动作按钮（气泡）。工具体系只服务于“无中生有”的创建。</p></div>
+    <div class="card"><span class="b blue">原则 2</span><h4 style="margin:8px 0 4px">直接操纵，所见即所得</h4><p class="mini">拖图形整体移动、拖参数环改角度、拖曲线改参数、画的时候实时预览；任何状态可撤销，不需要记命令名或切换模式。</p></div>
+    <div class="card"><span class="b blue">原则 3</span><h4 style="margin:8px 0 4px">智能派生，少于 3 步</h4><p class="mini">能推导的自动做：交点自动显示、中点/垂足自动吸附、轨迹自动找驱动点、批量标注边角。默认一条高频任务 ≤3 步、不离开画布区域。</p></div>
+  </div>
+
+  <div class="mock-wrap">
+    <div class="mock" aria-label="目标界面示意图">
+      <div class="mock-grid"></div>
+      <svg viewBox="0 0 620 446" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="30" y1="320" x2="590" y2="320" stroke="#94a3b8" stroke-width="1"/>
+        <line x1="78" y1="112" x2="78" y2="414" stroke="#94a3b8" stroke-width="1"/>
+        <path d="M110 380 C 190 260, 235 180, 268 200 C 300 220, 332 330, 372 386" fill="none" stroke="#e2572b" stroke-width="3" stroke-linecap="round"/>
+        <polygon points="222,266 382,300 300,388" fill="rgba(47,107,255,.06)" stroke="#2f6bff" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="300" cy="384" r="20" fill="none" stroke="#0e9f6e" stroke-width="2.4"/>
+        <path d="M300 388 A 20 20 0 0 1 306 372" fill="none" stroke="#0e9f6e" stroke-width="2"/>
+        <line x1="222" y1="266" x2="300" y2="320" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5 4"/>
+        <circle cx="222" cy="266" r="5" fill="#fff" stroke="#2f6bff" stroke-width="2.4"/>
+        <circle cx="382" cy="300" r="5" fill="#fff" stroke="#2f6bff" stroke-width="2.4"/>
+        <circle cx="300" cy="388" r="5" fill="#fff" stroke="#2f6bff" stroke-width="2.4"/>
+        <circle cx="300" cy="320" r="4.5" fill="#fff" stroke="#8b5cf6" stroke-width="2.2"/>
+        <text x="207" y="256" font-size="12" font-weight="700" fill="#334155">A</text>
+        <text x="390" y="296" font-size="12" font-weight="700" fill="#334155">B</text>
+        <text x="300" y="408" font-size="12" font-weight="700" fill="#334155">C</text>
+        <text x="306" y="335" font-size="11" font-weight="700" fill="#8b5cf6">M</text>
+        <text x="266" y="312" font-size="10.5" fill="#64748b">6.2</text>
+        <text x="332" y="348" font-size="10.5" fill="#64748b">54°</text>
+      </svg>
+
+      <div class="mock-top">
+        <div class="mock-tabs"><b>二次函数族</b><span>三中线</span><span>＋</span><span>✎</span></div>
+        <div class="mock-actions"><span class="pill">↶ ↷</span><span class="pill pri">＋ 函数</span><span class="pill">显示 ▾</span><span class="pill">⋯</span></div>
+      </div>
+
+      <div class="mock-bubble">
+        <span>●</span><span>线宽 ▾</span><span>标注边角</span><span class="hl">中线</span><span>变换 ▾</span><span>删除</span>
+      </div>
+      <div class="numdot" style="left:calc(50% + 108px);top:62px">①</div>
+
+      <div class="mock-curve">
+        <span class="clabel">y = 2(x − 1)² − 3</span>
+        <div class="pstrip">
+          <span>a</span><span>−</span><b>2</b><span>＋</span>
+          <span class="tr"></span><span class="play">▶</span>
+        </div>
+      </div>
+      <div class="numdot" style="right:14px;top:118px">②</div>
+
+      <div class="mock-input">
+        <span class="yl">y =</span>
+        <span class="typed">2x + 1<span class="caret"></span></span>
+        <span class="gh">模板</span><span class="gh">手写</span>
+        <span class="go">Enter</span>
+      </div>
+      <div class="numdot" style="left:calc(50% - 238px);bottom:96px">③</div>
+
+      <div class="mock-tools">
+        <b>选择</b><span>✎ 手绘</span><span>橡皮</span><i></i><span>△ 形状 ▾</span><span>＋ 构造 ▾</span><span>∡ 测量 ▾</span><i></i><span>fx</span>
+      </div>
+      <div class="numdot" style="left:12px;bottom:15px">④</div>
+
+      <div class="mock-attr">样<br>式</div>
+      <div class="numdot" style="right:9px;top:216px">⑤</div>
+    </div>
+
+    <div class="mock-legend">
+      <div class="ml"><b class="n">①</b><div><h5>就近对象气泡</h5><p>选中三角形后只出现 4–6 个最可能动作：改色/线宽、一键标注边角、生成中线、变换、删除。替代“先翻工具”。</p></div></div>
+      <div class="ml"><b class="n">②</b><div><h5>函数标签 + 图内参数条</h5><p>曲线自带 <code>y=…</code> 标签；参数 <code>a</code> 就在图旁：滑块、−/＋ 步进、数值、播放动画一应俱全；模板不再生成死数字。</p></div></div>
+      <div class="ml"><b class="n">③</b><div><h5>底部常驻 <code>y=</code> 输入条</h5><p>随时键入，输入中实时预览，Enter 生成；模板九宫格与手写识别作为同一输入条的入口，不再弹全屏遮罩。</p></div></div>
+      <div class="ml"><b class="n">④</b><div><h5>按使用频率分组的工具栏</h5><p>选择 / 手绘 / 橡皮 / 形状 / 构造 / 测量 / 函数；触控 48px。形状与构造按“拖拽即创建”组织，常用项一级可见。</p></div></div>
+      <div class="ml"><b class="n">⑤</b><div><h5>按需属性抽屉 + 图层</h5><p>默认收起不遮画布；点“样式/属性”滑出：颜色、线宽、虚线、填充、标签名/位置、锁定；多选可批量修改。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 -->
+<section id="s7">
+  <div class="sec-h"><span class="no">07</span><h2>优化方案清单（P0 / P1 / P2）</h2><span class="hint">按“收益 × 实施成本”排序</span></div>
+
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="b gap">P0 · 止血包</span><b style="font-size:13.5px">不改数据模型，先解决最高频的“绕远路”</b></div>
+      <ol class="clean">
+        <li><b>常驻 <code>y=</code> 输入条 + 实时预览：</b>画布底部/顶部固定一条输入（可收起）；键入时以浅色虚线实时绘出候选曲线，Enter 立即添加；把表达式、模板、手写统一到该入口的「＋」。</li>
+        <li><b>模板生成“可调函数”：</b>模板新增开关“保留参数（a/h/k 可调）”；默认生成带字母的表达式 + 图内参数条；原“直接代入数字”仍一键可用。</li>
+        <li><b>图内参数条：</b>参数滑块、−/＋ 步进、数值显示、播放/暂停（匀速往返），范围可编辑（如 a∈[−10,10]）；与面板卡片双向同步。</li>
+        <li><b>曲线标签：</b>图上自动显示 <code>y = 2x + 1</code> 等标签，与卡片同色、可开关；避免多条曲线分不清。</li>
+        <li><b>默认回选择 + 空白拖动平移：</b>每次完成一个构造动作自动回到「选择」（可设置连续构造）；选择模式空白单指/鼠标拖动平移（当前仅移动工具 + 双指），双指缩放在所有工具下可用。</li>
+        <li><b>整对象拖动：</b>线段/直线/圆/椭圆/多边形/角度/文字都支持拖动主体平移；内部自由点一起移动，约束点按依赖更新，一次撤销可还原。</li>
+        <li><b>对象气泡扩容：</b>现有调色板 32px 化，加入常用样式快捷（线宽/虚线/填充见 P1）与 2–4 个上下文构造按钮（选两点→中点/线段；选线→垂线/平行；选三点→角度）。</li>
+        <li><b>顶栏减负与避让：</b>常驻只留「场景页签、撤销/重做、函数、显示 ▾、更多」；标注/字母/投影/导出收进「显示」菜单；修复 <code>#sceneTabs</code> 与模式条/标记条的窄屏重叠；核心触控目标 ≥44px。</li>
+      </ol>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="b opt">P1 · 核心交互重构</span><b style="font-size:13.5px">把“工具箱”改成“对象上下文 + 直接操纵”</b></div>
+      <ol class="clean">
+        <li><b>对象上下文构造推荐：</b>统一动作注册表；选中对象后气泡给出“下一步可构造”的动作；批量构造（选三角形→三边中点/中线/中位线/内角；选三点→外接圆/角；选点+线→垂线/平行/垂足）。</li>
+        <li><b>智能吸附与自动交点：</b>吸附候选优先级：已有点 → 交点 → 对象（线/圆/曲线/多边形边）→ 网格/坐标轴；显示吸附圆环与提示；线线/线圆/圆圆交点自动显示（虚拟点，点一下实体化）；画线端点自动吸附到交点。</li>
+        <li><b>拖拽即创建：</b>形状组支持一次拖拽：圆（圆心→半径，支持数值输入）、椭圆（外接框）、矩形/正方形、三角形、一般多边形、正 n 边形、线段/射线/直线；按住 Shift 约束水平/45°/等比；拖拽过程实时显示长度/半径/角度。</li>
+        <li><b>属性与样式面板：</b>双击对象或气泡「样式」打开按需抽屉：预设 + 自定义色、线宽、实/虚线、填充与透明度、点大小、标签显隐/改名/偏移、锁定/删除；多选批量改。</li>
+        <li><b>多选、框选与图层：</b><code>selection</code> 升级为集合；空白拖拽框选、Shift 点选、全选、复制粘贴 / 创建副本、成组移动；对象列表按创建层序列出，解决重叠对象选不中。</li>
+        <li><b>轨迹 / 追踪 / 动画一体化：</b>选中派生点 →「轨迹」自动查找唯一 glider 驱动点（多个才弹出候选）；「追踪」开关让拖动中的点留渐隐痕迹并可清除；「动画点」按钮：点沿线段/圆/椭圆/曲线匀速运动（可设速度/方向/往返/暂停）。</li>
+        <li><b>变换改为先选对象：</b>选对象 → 气泡选变换 → 在画布上点/拖参考（轴/中心/向量）→ 实时半透明预览 + 角度环/比例滑杆（含 90°、180° 预设）→ 确认；保留面板卡片做精确修改。</li>
+        <li><b>函数工作台：</b>图内参数条（见 P0）+「分析」面板：零点、顶点/最值、对称轴、与 y 轴交点、两函数交点（解析优先，其余数值求根），并在图上标点；曲线可直接拖动微调参数（一次项/常数项等）；函数列表支持分组/重命名、与几何对象联动（曲线上点、切线可选）。</li>
+        <li><b>测量与标注对象化：</b>长度（选边/两点）、角度（选两边/三点/多边形内角）、面积、坐标成为独立可拖动标签；选三角形一键“标注边角”（批量生成边长、内角、直角、等长标记）；支持“只标注选中项”。</li>
+        <li><b>课例模板库与引导：</b>内置 12–16 个高中课例（可按必修/选择性必修筛选）：单位圆与三角函数、二次函数族、指数与对数、正弦型变换、勾股定理、三角形中线/中位线、圆周角、切线判定、椭圆/双曲线定义、零点探究等；点击插入即得带参数/滑块的可操作场景；首次进入 30 秒引导。</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="phase p2">
+    <div class="ph p2"><span class="tag">P2 · 进阶</span><b>锦上添花，不阻塞主流程</b><span>按需评估</span></div>
+    <div class="pb">
+      <ul>
+        <li><b>自定义工具 / 宏：</b>录制一段构造（如“过三点作圆”）保存为工具，下次一次点选完成——借鉴几何画板自定义工具。</li>
+        <li><b>智能圈选识别：</b>把现有手绘识别从“单笔单图形/函数手写”扩展到“圈选多笔迹 → 识别成组合图形/函数”，对齐希沃智能板书思路（仍保持离线引擎与隐私边界）。</li>
+        <li><b>数学分析扩展：</b>导数/切线、定积分与面积、不等式区域、参数方程/极坐标函数、函数表格。</li>
+        <li><b>场景 / 模板分享：</b>模板包导入导出（复用现有 .json 与整库备份格式），教研组共享课例。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 08 -->
+<section id="s8">
+  <div class="sec-h"><span class="no">08</span><h2>关键交互规格（可直接进入设计与开发）</h2><span class="hint">6 个核心组件</span></div>
+  <div class="grid g2">
+    <div class="spec">
+      <h3><span class="k">SPEC-A</span>对象上下文气泡</h3>
+      <p>选中对象后，在其附近（优先上方，避让顶部与对象本身）出现圆角操作条；单击空白或 Esc 隐藏。内容由对象类型与多选状态决定，最多 6 个可见动作 + 「…」更多。</p>
+      <div class="rule"><b>按选择类型的动作矩阵（示例）：</b><br>
+        • 两点：线段 / 直线 / 中点 / 距离 / 圆（两点为直径）<br>
+        • 1 条线段：中点 / 垂线 / 平行线 / 等长标记 / 长度<br>
+        • 1 个角或三点：内角 / 角平分线 / 标记 / 删除<br>
+        • 圆：半径 / 圆上点 / 切线（选圆外点后）/ 变换<br>
+        • 曲线：曲线点 / 零点顶点 / 切线 / 变换 / 隐藏<br>
+        • 多边形：三边中点 / 中线 / 中位线 / 内角 / 面积 / 变换<br>
+        • 任意：颜色（6 色 + 自定义）、样式 ▾、删除</div>
+      <p class="note">气泡与现有 palette 合并；触控色点 ≥32px；操作后气泡刷新为结果对象或关闭（可设置）。</p>
+    </div>
+    <div class="spec">
+      <h3><span class="k">SPEC-B</span>智能吸附与自动交点</h3>
+      <p>所有“放置/拖动点、画线端点、拖图形”操作都经过同一个吸附服务。吸附优先级：① 已有点（8px 鼠标 / 14px 触控）→ ② 交点（虚拟）→ ③ 对象最近点（线/圆/椭圆/曲线/多边形边）→ ④ 网格点（可开关，默认仅在放大 ≥40px/格 时启用）→ ⑤ 坐标轴/原点。</p>
+      <div class="rule"><b>自动交点策略：</b>任意两条对象（线/线段/圆/椭圆/曲线）相交时，在交点处显示小圆环“虚拟交点”；鼠标/手指悬停不再出现，但点选时优先吸附，拖动后穿过即成为真实 <code>dep:'inter'</code> 点（此时才写入 scene 与撤销栈）。同屏虚拟交点上限 80 个，超出只保留与当前工具相关的。</div>
+      <p class="note">避免“满屏圆点”：虚拟交点以细环显示，不显示标签；实体化后沿用 A/B/C 字母规则。画线端点靠近交点自动吸附，无需先建点。</p>
+    </div>
+    <div class="spec">
+      <h3><span class="k">SPEC-C</span>函数条、模板与图内参数</h3>
+      <p><b>输入条：</b>常驻画布底部（移动端可上移到工具栏上方），<code>y =</code> 前缀 + 单行输入 + 「＋」入口（模板 / 手写 / 表格）。输入合法时以 35% 透明度的虚线实时预览，Enter 或点「生成」转为正式函数；输入非法时在条内即时红字说明（不打断绘制）。</p>
+      <div class="rule"><b>模板两级：</b>① 选择模板（12 类）+「保留参数」开关（默认开）；② 点击槽位 → 九宫格/键盘改默认值，同时右侧实时预览；生成后得到带 a/h/k 的表达式。<br>
+      <b>参数条：</b>每个参数一行：<code>a  −  2  ＋  [────●──]  [▶]  ⚙</code>；⚙ 可设范围/步长/初始值；▶ 播放（默认 3s 往返，可暂停/调速），拖动滑块与播放均实时重绘；参数条可折叠为一行小徽章。</div>
+      <p class="note">分析结果（零点/顶点/交点）用图上小徽章 + 右侧清单展示；点击清单可高亮对应点；删除函数自动清理其参数条与分析徽章。</p>
+    </div>
+    <div class="spec">
+      <h3><span class="k">SPEC-D</span>拖拽创建与精确输入</h3>
+      <p><b>形状组：</b>圆（按下圆心→拖出半径）、椭圆（拖外接框）、矩形/正方形（对角拖）、三角形/多边形（拖出后保留可拖顶点；或切换逐点）、正 n 边形（拖一边 + n 选择器）、线段/射线/直线（拖起点→终点）。</p>
+      <div class="rule"><b>拖拽过程：</b>显示实时尺寸标签（长 4.0 / 半径 2.0 / 角 90°）；Shift 水平/垂直/45°/正方形/等比；松手后对象自动选中，气泡里可直接改数值（半径、边长、长宽、角度）。逐点绘制仍保留（点工具菜单可切换）。</div>
+      <p class="note">创建完成后自动回到选择模式（P0 的“完成即回选择”），避免连续误画；颜色沿用当前默认色/最近使用色。</p>
+    </div>
+    <div class="spec">
+      <h3><span class="k">SPEC-E</span>轨迹、追踪与动画点</h3>
+      <p><b>轨迹：</b>选中派生点（dep 为 mid/inter/xform/curve/glider 等）→ 气泡「轨迹」→ 自动在其依赖树中寻找唯一可滑动驱动点（glider 或曲线点）；找到即生成；多于一个时弹出小列表选择；无驱动时提示先创建可滑动点。</p>
+      <div class="rule"><b>追踪：</b>选择工具下，选中自由点/派生点时气泡出现「追踪」；开启后拖动该点显示渐隐轨迹，「清除轨迹」一键清空；轨迹不写入撤销栈、不持久化（或可选保存为曲线），与几何画板 Trace 体验一致。<br>
+      <b>动画点：</b>选中可滑动点 →「动画」生成画布上播放按钮；参数：速度（慢/中/快）、方向、往返；点击播放/暂停，拖动画布即暂停。</div>
+      <p class="note">轨迹和追踪复用现有 <code>driverDomain / sampleLocusFor / refreshLoci</code>，主要新增自动驱动点推断与 UI 入口。</p>
+    </div>
+    <div class="spec">
+      <h3><span class="k">SPEC-F</span>布局、触控与多选</h3>
+      <p><b>顶栏（44px）：</b>左：场景页签（缩略图、可横向滚动、页签溢出进「全部场景」）；中：撤销 / 重做；右：函数（高亮）、显示 ▾（字母/标注/投影/3D）、导出、更多 ⋯。对象级操作不再占顶栏。</p>
+      <div class="rule"><b>底部工具条：</b>选择 / 手绘 / 橡皮 ｜ 形状 ▾ ｜ 构造 ▾（点、中点、交点、垂线、平行、角、切线、轨迹…）｜ 测量 ▾ ｜ 3D；每个按钮 ≥48px 触控高度，带图标+≤4 字标签；最右侧「⋯」保留全部工具兜底。<br>
+      <b>多选：</b>选择工具空白拖出蓝色选框；Shift/Ctrl 点选增减；选框内点若命中已有点，拖动即移动全部选中对象；顶部出现“已选 n 项”操作条（改色/删除/复制/成组）。</div>
+      <p class="note">响应式：≤720px 时工具条自动两行或滚动 + 右端渐隐；场景条与任何模式条不得同排重叠（模式参数收进气泡/属性面板）。投影模式对所有新组件同步放大（复用 <code>fs()/lw()</code> 与 <code>body.projector</code>）。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 09 -->
+<section id="s9">
+  <div class="sec-h"><span class="no">09</span><h2>实施路线图与优先级</h2><span class="hint">建议按三个阶段交付，每阶段可独立验收</span></div>
+  <div class="tw" style="margin-bottom:14px">
+    <table class="matrix">
+      <thead><tr><th style="width:70px">阶段</th><th style="width:24%">范围（对应方案编号）</th><th style="width:34%">解决的问题 / 课堂收益</th><th style="width:88px">预估投入</th><th>验收标准</th></tr></thead>
+      <tbody>
+        <tr><td><span class="b gap">P0</span></td><td>P0-1 常驻函数条与实时预览 · P0-2/3 模板可调参数 + 图内参数条 + 曲线标签 · P0-4 完成回选择 + 空白平移 · P0-5/6 整对象拖动 + 气泡扩容 · P0-7/8 顶栏减负与触控</td><td>立刻消除最刺眼的绕路：函数动态演示从 8–10 步降到 3 步且不遮图；画完不用再找工具；整块图形可拖；小窗口不再拥挤。</td><td>约 2–3 天<br><span class="note">改动集中在渲染层 / UI，不碰依赖图核心</span></td><td>函数键入到出图实时（预览亚秒级）；a/h/k 生成后可一步拖动/播放；所有对象可整块拖动并单步撤销；所有核心点击区 ≥44px；无布局重叠；旧测试全绿。</td></tr>
+        <tr><td><span class="b opt">P1-A</span></td><td>P1-1 上下文构造与批量 · P1-2 智能吸附与自动交点 · P1-3 拖拽创建 · P1-4/5 属性样式 + 多选图层</td><td>把“逐点手工构造”改成“选对象后一键构造”；画图形变成 1 次拖拽；可精确改长度角度、可复制整组；表格中 ③④⑤⑪⑫ 任务达到目标步数。</td><td>约 4–6 天</td><td>三角形三中线一键生成；两对象交点自动出现；矩形/圆拖拽生成（Shift 约束生效）；属性面板可改线宽/虚线/填充/标签名；框选/多选/复制粘贴可用。</td></tr>
+        <tr><td><span class="b opt">P1-B</span></td><td>P1-6 轨迹/追踪/动画点 · P1-7 变换预览 · P1-8 函数工作台分析 · P1-9 测量对象化 · P1-10 课例模板库与引导</td><td>让画板从“能画”变成“能讲”：动点连续变化、轨迹追踪、变换实时预览、零点/顶点/交点标注、开箱即用课例；覆盖表格 ⑥⑦⑨⑩ 任务。</td><td>约 4–6 天</td><td>选中中点一键轨迹自动识别驱动点；追踪拖点留痕可清除；旋转/轴对称有半透明预览与角度环；函数分析给出零点/顶点并标图；插入 3 个示例模板即可上课。</td></tr>
+        <tr><td><span class="b add">P2</span></td><td>自定义工具/宏 · 圈选识别多图形 · 导数/积分/区域 · 模板分享</td><td>形成长期复利：教师可沉淀自己的构造与课例；复杂课题不换软件。</td><td>按需</td><td>录制构造保存、下次一键调用；保存/导入模板包可复用。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout">
+    <b>建议先做 P0（2–3 天止血），再进入 P1-A（几何直接操纵），最后 P1-B（动态演示与课例）。</b>
+    <p>理由：P0 改动小但立刻改变“每次上课都要多走 5 步”的体验；P1-A 是交互范式升级（选中→动作、吸附、拖拽创建），会触及所有工具，需要较完整回归；P1-B 在高频路径稳定后加入，风险最低、教学增益最大。若只能做一件事：<strong>先做“常驻函数条 + 模板保留参数 + 图内参数条”</strong>，它直接回应“构建函数麻烦”的最大痛点。</p>
+  </div>
+</section>
+
+<!-- 10 -->
+<section id="s10">
+  <div class="sec-h"><span class="no">10</span><h2>技术落地映射（基于现有代码）</h2><span class="hint">尽量复用，不推倒重来</span></div>
+  <div class="grid g2">
+    <div class="card">
+      <h4 style="margin:0 0 8px">可完整保留的底座</h4>
+      <ul class="clean">
+        <li><b>数据与依赖：</b><code>scene.items/funcs/seqs</code>、各类 <code>dep</code>（glider / curve / mid / inter / xform）、<code>computeAll()</code>、<code>refreshLoci()</code>、级联删除 <code>removeWithDependents()</code>。</li>
+        <li><b>历史与存储：</b>60 步 <code>pushHistory()/undo()/redo()</code>、场景页签 <code>scenesDoc</code>、<code>.json</code> 场景文件、整库备份镜像。</li>
+        <li><b>函数输入资产：</b>表达式编译器 <code>compileExpr()</code>、模板定义 <code>FN_TEMPLATES</code>、手写离线引擎与 <code>latexToExpr()</code>、九宫格交互 <code>fnBuilder</code>。</li>
+        <li><b>渲染与显示：</b>Canvas 2D 绘制、<code>drawGrid()</code>、<code>drawFunctionLine()</code>、<code>fs()/lw()</code> 投影缩放、3D 视图、导出 PNG。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4 style="margin:0 0 8px">需要新增 / 重构的模块</h4>
+      <ul class="clean">
+        <li><b>选择模型：</b><code>selection</code> 从单 id 升级为 <code>{ ids:Set, primary }</code>；所有 palette / 标注 / 删除 / 撤销调用点改走统一 selector；新增框选层（屏幕坐标 → world 包围盒命中）。</li>
+        <li><b>动作注册表：</b><code>contextActions(selection)</code> 返回气泡/右键/菜单共用动作；<code>handleTap()</code> 拆成各工具 handler，共用 <code>pending</code> 状态机；快捷键复用 <code>KEY_TOOLS</code>。</li>
+        <li><b>吸附服务：</b><code>snapPoint(world, screen, mode)</code> 返回候选（点/交点/对象/网格）及屏幕标记；所有取点改走 <code>pickOrCreatePoint → snapPoint</code>；交点虚拟层独立于 <code>scene.items</code>，实体化时才加入。</li>
+        <li><b>整对象拖动与复合移动：</b>拖动会话记录根自由点集合（递归 <code>refsOf</code> 去重），整体平移；一次 <code>pushHistory</code>；依赖点通过 <code>computeAll()</code> 更新。</li>
+        <li><b>函数 UI：</b>新增 <code>FnDock</code>（输入条+实时预览+模板/手写入口）与 <code>ParamStrip</code>（DOM 参数条，读写现有 <code>f.params</code>，补充 <code>min/max/step/animate</code> 字段并兼容旧存档）；分析器 <code>analyzeFn(f)</code>（二次解析特征 + 通用采样/二分求根）。</li>
+        <li><b>模板与动画：</b><code>templates.js</code> / 内联场景 JSON 复用 <code>applySerialized()</code>；<code>requestAnimationFrame</code> 驱动参数往返/动点匀速循环（复用 3D 动画调度，不引入新依赖）。</li>
+        <li><b>布局：</b>重组 <code>index.html</code> 顶栏与底部工具条；相应迁移现有测试选择器（<code>.tbtn</code>、按钮 id 保持向后兼容或同步更新测试）。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout warn" style="margin-top:14px">
+    <b>兼容性与回归提醒：</b>
+    <p>既有 10 个画板专项脚本（<code>verify-math-component / p1 / p1b / p2 / p2b / p3 / p4 / p5 / fnkeypad / handwriting</code>）大量依赖现有按钮 id 与文案；P0/P1 应保留 id 或在测试中同步迁移。旧场景 JSON 中函数 <code>params</code> 仅含 <code>{name,value,min,max,step}</code>，新增范围编辑不能破坏旧存档读取（缺省补默认）；自动交点与追踪不得写入撤销栈/存档以免污染历史。</p>
+  </div>
+</section>
+
+<!-- 11 -->
+<section id="s11">
+  <div class="sec-h"><span class="no">11</span><h2>验收指标、风险与待确认项</h2></div>
+  <div class="kpi" style="margin-bottom:14px">
+    <div class="card"><div class="v">≤ 3 步</div><div class="l">80% 高频任务（列表 ②③④⑤⑥⑦⑧⑨）从选择/输入到完成的操作步数</div></div>
+    <div class="card"><div class="v">≤ 100 ms</div><div class="l">键入合法函数到出现实时预览反馈；拖参数到画面重绘（目标 60fps）</div></div>
+    <div class="card"><div class="v">0 个</div><div class="l">720×480 与 960×640 下核心工具被截断/遮挡/重叠；失控的水平滚动</div></div>
+    <div class="card"><div class="v">≥ 44 px</div><div class="l">所有可点击触控目标（色点、滑块、模式按钮、页签）最小尺寸</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h4 style="margin:0 0 8px">验收脚本 / 体验指标</h4>
+      <ul class="clean">
+        <li><b>自动化回归：</b>既有 <code>unit 23/23</code>、<code>functional 29/29</code>、10 套画板 Electron 实测全部保持通过；新增上下文气泡、整对象拖动、吸附/交点、参数条、实时预览、轨迹、多选、模板插入等专项脚本。</li>
+        <li><b>课堂任务脚本：</b>以第 04 节 12 个任务写成点击路径测试，断言步数不超过目标值 +1。</li>
+        <li><b>首次使用测试：</b>未受训教师 3 分钟内完成“画三角形并显示三个内角”，不允许求助文档，成功率 ≥90%（需真实教师小样本验证）。</li>
+        <li><b>性能：</b>60 个对象 + 2 个函数 + 10 个交点时拖动仍 ≥30fps（教室低配机 1080p）；首屏与画板打开时间不退化。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4 style="margin:0 0 8px">主要风险与应对</h4>
+      <ul class="clean">
+        <li><b>交互重构回归面大：</b>分 P0 / P1-A / P1-B 小步发布；每个阶段先加自动化再改行为；保留旧工具路径作为兜底入口。</li>
+        <li><b>触控误触与手势冲突：</b>空白平移改为“选择模式下单指/鼠标拖空白”，绘制工具仍可双指平移；框选只在选择模式；所有拖动 ≥3px 启动阈值（沿用现有）。</li>
+        <li><b>自动交点/虚拟点性能与视觉噪声：</b>只对当前可见对象计算，缓存结果、限定 80 个；虚拟点不参与命中优先级以外逻辑。</li>
+        <li><b>模板可调参数增加状态复杂度：</b>参数条只在画布浮层显示，数据仍写回现有 <code>f.params</code>；保证旧存档、整库备份、场景文件兼容。</li>
+        <li><b>模板课例的数学准确性：</b>每个模板由高中数学教师审核（含参数范围与初始值），并标注对应教材知识点。</li>
+        <li><b>对标资料差异：</b>希沃白板不同版本/平台功能可能不同；本方案抽取的是公开资料中的稳定交互模式，不承诺逐项复刻。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h4 style="margin:0 0 8px">建议你先确认的 4 个决策点</h4>
+    <div class="tw" style="box-shadow:none;border-radius:12px">
+      <table style="min-width:760px">
+        <thead><tr><th style="width:170px">决策点</th><th>选项</th><th style="width:170px">默认建议</th></tr></thead>
+        <tbody>
+          <tr><td class="name">① 推进范围</td><td>A. 只先做 P0 止血（2–3 天）；B. P0 + P1-A 几何直接操纵；C. P0 + P1 全套</td><td><b>A → B → C 分阶段</b>；先 P0 看课堂反馈</td></tr>
+          <tr><td class="name">② 函数入口形态</td><td>A. 底部常驻 <code>y=</code> 输入条 + 按需参数浮条；B. 左侧/右侧常驻“代数区”（GeoGebra 式双栏，适合备课但占画布）</td><td><b>A</b>（课堂投影面积优先；需要时可按需展开 Funktion 面板）</td></tr>
+          <tr><td class="name">③ 属性与样式</td><td>A. 对象气泡快捷样式 + 按需属性抽屉；B. 始终显示右侧属性面板</td><td><b>A</b>（避免默认遮挡；与当前“抽屉”习惯一致）</td></tr>
+          <tr><td class="name">④ 首批课例模板</td><td>候选：单位圆与三角函数、二次函数顶点式/一般式、指数与对数、正弦型变换、勾股定理、三中线/中位线、圆周角、切线判定、椭圆/双曲线定义、零点探究</td><td><b>先做 8 个</b>覆盖必修一/二高频：二次函数族、指数对数、正弦型、单位圆、三中线/中位线、勾股定理、椭圆/双曲线定义、零点探究</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sec-h"><span class="no">附</span><h2>审查依据、局限与参考资料</h2></div>
+  <div class="grid g2">
+    <div class="card">
+      <h4 style="margin:0 0 6px">审查依据</h4>
+      <ul class="clean">
+        <li>代码审查：<code>assets/math-board/index.html</code>（231 行）、<code>board.js</code>（约 4,500 行）、<code>style.css</code>（561 行）；重点阅读 <code>handleTap()</code>、<code>pointerdown/move/endPointer()</code>、<code>pickOrCreatePoint()</code>、<code>itemCard()</code>、<code>FN_TEMPLATES</code>、<code>ensureHwEngine()</code>、<code>renderSceneTabs()</code> 与 <code>bindUI()</code>。</li>
+        <li>既有实测：v1.4.0 打包版与开发版通过 <code>unit 23/23</code>、<code>functional 29/29</code>、<code>verify-math-component / p1 / p1b / p2 / p2b / p3 / p4 / p5 / fnkeypad / handwriting</code>、<code>verify-math-packaged.js</code>；说明功能正确性与稳定性不是问题，本文聚焦交互效率。</li>
+        <li>对标资料（公开检索）：希沃白板数学几何工具使用教程（拖拽绘制、属性面板精确输入、测角/测距自动显示）；希沃官方帮助「函数画板 &amp; 立体几何」「智能板书圈选识别」；希沃白板“数学画板”学科工具（参数可调、动点连续变化、课例资源）；几何画板公开教程（追踪 Trace、轨迹 Locus、动画按钮、自定义工具、构造/变换菜单）。</li>
+      </ul>
+      <p class="note">链接：希沃白板数学几何工具教程 http://xiwo.ijinshan.com/subject-tools/math-geometry/index.html ；希沃帮助·函数画板与立体几何 https://help.seewo.com/easiscreenpercep/Fn6dEursMA ；几何画板教程（动点轨迹/追踪/自定义变换）https://www.jihehuaban.com.cn/shiyongjiqiao/ 。第三方教程内容仅作交互参考，具体功能以对应产品当前版本为准。</p>
+    </div>
+    <div class="card">
+      <h4 style="margin:0 0 6px">本方案的局限（未验证项）</h4>
+      <ul class="clean">
+        <li><b>未做真人教师可用性测试：</b>评分与步数为专家走查 + 代码路径估算，不是计时实验；落地前建议找 2–3 位高中数学教师用 3 个真实课例走查。</li>
+        <li><b>样本任务偏高一：</b>任务清单按高中数学常见场景选取；初中/小学需求（如分数的面积模型、数轴）可能排序不同。</li>
+        <li><b>希沃功能随版本/平台变化：</b>部分公开资料来自第三方教程站点，可能滞后或为特定版本；方案仅借鉴交互模式，不依赖其具体实现。</li>
+        <li><b>未改应用代码：</b>本轮仅输出审查与优化文档；所有“现状步数”为估算，实施后需用自动化脚本以实际步数复测。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>LabFloat 数学画板交互审查与优化方案 · 基线 v1.4.0 · 2026-12-28</span>
+  <span>建议阅读顺序：01 → 04 → 06 → 07 → 09 → 11</span>
+</footer>
+</div>
+</body>
+</html>
