@@ -265,6 +265,12 @@ V1.4 面向高中数学课堂新增内置**「数学画板」**组件（数学�
 | 函数极限 / 分段 / 多笔拼接 / 复制粘贴 / 模板（`verify-math-p2`） | **通过** | 分段 `x<0 ? -x : x`（−2→2、3→3）、`x<1 ? x^2 : 2x-1` 分支正确，缺 `:` 被拒；两笔（两腰+底边）拼接 → 三角形且旧 ink 移除、toast「两笔拼接 · 已规整为三角形」，间隔 2s 不拼接，两笔均不成形合并为一条 ink；Ctrl+C/V 粘贴多边形（新顶点不共享、偏移 +0.6，第二次 +1.2，可撤销），Ctrl+D 再制点；15 个模板均可插入，hook-asym 默认开启渐近线，poly-glider 含周界动点；函数极限 x² 在 x₀=1：δ=0.1 最大误差 0.21 ✗ > ε → δ=0.01 0.02 ✓ < ε；跳跃函数显示未检测到有限极限；1/x 的 x→+∞（X=100）f(X)=0.01、L≈0 ✓，视图自动适配且关闭还原；(x²−1)/(x−1) 在 1 处 L≈2
 | 几何量绑定 / 变换手柄（`verify-math-p3x`） | **通过** | 参数条「链」将 a 绑到线段长（3 → 拖端点 4，曲线 y=a x² 同步；参数条 4.00、滑块禁用）、b 绑到点 x（1.5 → 2.7）及 Shift 绑 y（2 → 3.4）、c 绑圆半径（2 → 3.5）、d 绑直线斜率（1 → 2）；解除后值保留可手动 setParam；撤销 / 重做恢复绑定；Esc 取消绑定模式；`bind` 写入 localStorage 场景数据。选中三角形拖旋转手柄顺时针 90°（顶点 [[-2,-1],[2,-1],[0,1.6]] → [[-1.3,2.3],[-1.3,-1.7],[1.3,0.3]]）可一步撤销，视图 cx/scale 不变；Shift 吸附 105°；拖 se 角到 2× → 顶点放大 2 倍，Shift 吸附 1.20×；圆的圆心不动、半径 1.5 → 3.0；调色板不遮挡手柄 |
 | 全量回归 | **通过** | `verify-math-component / p1 / p1b / p2 / p2b / p3 / p4 / p5 / p3x / fnkeypad / handwriting / opt-a / opt-d / opt-layout` 全部通过；`unit 23/23`、`functional 29/29`；控制台错误 0 |
+| v1.4.1 目录版打包冒烟 `test/packaged-smoke.js` | **通过** | 启动 `dist/win-unpacked/LabFloat.exe` v1.4.1：`PACKAGED_SMOKE_PASS`（首次选学科 → 内置链接导入、示例实验加载与交互、开机启动项注册 / 注销与清理、打包版导出实验包） |
+| v1.4.1 打包版画板实测（`verify-math-p3x-packaged`） | **通过** | 打包版 `LabFloat.exe` 内 `resources/math-board`：`ALL_PASS P3`（线段长 / 点 x / 圆半径 / 斜率绑定与联动、解除、撤销重做、持久化；旋转 90°、Shift 吸附 105°、2× 缩放、Shift 1.2×、圆半径 1.5→3 圆心不动、调色板避让） |
+| v1.4.1 打包版手写实测（`verify-math-packaged`） | **通过** | `PACKAGED_HANDWRITING_PASS version=1.4.1`：离线引擎识别 `2+x` → `2 + x` → `2+x`，耗时 436 ms，控制台错误 0 |
+| v1.4.1 单文件 Portable 冒烟 `test/portable-smoke.js` | **通过** | 启动 `LabFloat-1.4.1-Portable.exe`：`PORTABLE_SMOKE_PASS`（初始化数据目录、写入示例实验） |
+
+**v1.4.1 打包产物**：`dist/LabFloat-1.4.1-win-x64.zip`（168,552,730 B，SHA-256 `d6c0636852a2ec5dba414b706b8167902be6ed282390488c370b6210c5068ffc`）、`dist/LabFloat-1.4.1-Portable.exe`（119,070,647 B，SHA-256 `1ac2eeb4a4340247d2df15bed500c8f35301fe4f26123280848f391d1468e141`）。
 
 ## 六、验证记录（v1.3.1，历史）
 
